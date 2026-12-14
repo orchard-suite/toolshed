@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sort"
 	"time"
+	"unicode/utf8"
 )
 
 // Config says where to look. Every field has a default that reads the
@@ -158,12 +159,51 @@ func (r *Report) sort() {
 }
 
 func (r *Report) cap() {
+	for i := range r.Apps {
+		a := &r.Apps[i]
+		clip(&a.Name, &a.Kind, &a.Version, &a.Via)
+	}
+	for i := range r.Plugins {
+		p := &r.Plugins[i]
+		clip(&p.Harness, &p.Name, &p.Marketplace, &p.Version, &p.Scope, &p.Commit)
+	}
+	for i := range r.Marketplaces {
+		m := &r.Marketplaces[i]
+		clip(&m.Harness, &m.Name, &m.Source)
+	}
+	for i := range r.Skills {
+		s := &r.Skills[i]
+		clip(&s.Harness, &s.Name, &s.Version, &s.Digest)
+	}
+	for i := range r.Agents {
+		a := &r.Agents[i]
+		clip(&a.Harness, &a.Name, &a.Digest)
+	}
+	for i := range r.MCPServers {
+		m := &r.MCPServers[i]
+		clip(&m.Harness, &m.Name, &m.Transport, &m.Host, &m.Scope)
+	}
 	r.Apps = capped(r.Apps)
 	r.Plugins = capped(r.Plugins)
 	r.Marketplaces = capped(r.Marketplaces)
 	r.Skills = capped(r.Skills)
 	r.Agents = capped(r.Agents)
 	r.MCPServers = capped(r.MCPServers)
+}
+
+// clip cuts each string to MaxString bytes, on a character boundary, so
+// one long value never costs the whole report.
+func clip(fields ...*string) {
+	for _, f := range fields {
+		if len(*f) <= MaxString {
+			continue
+		}
+		cut := MaxString
+		for cut > 0 && !utf8.RuneStart((*f)[cut]) {
+			cut--
+		}
+		*f = (*f)[:cut]
+	}
 }
 
 // capped holds a list to MaxItems, and makes a nil list empty so the

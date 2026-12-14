@@ -23,3 +23,7 @@ const Version = 1
 // MaxItems caps each list in a report, so one machine cannot send an
 // unbounded report.
 const MaxItems = 2000
+
+// MaxString is the longest string a report holds, in bytes: Tender
+// refuses a report with a longer one. Read cuts longer values to fit.
+const MaxString = 512

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // secret is a value the fixture puts where a careless reader would copy
@@ -254,5 +255,28 @@ func TestVia(t *testing.T) {
 		if got := via(path); got != want {
 			t.Errorf("via(%q) = %q, want %q", path, got, want)
 		}
+	}
+}
+
+func TestLongValuesAreCutToFit(t *testing.T) {
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "claude"), "#!/bin/sh\n")
+	if err := os.Chmod(filepath.Join(bin, "claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("é", MaxString) // two bytes each
+	r, err := Read(context.Background(), Config{
+		Home: t.TempDir(), Managed: t.TempDir(), Path: []string{bin}, Applications: []string{},
+		Version: func(context.Context, string) string { return long },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Apps) != 1 {
+		t.Fatalf("apps = %+v, want the one command line", r.Apps)
+	}
+	v := r.Apps[0].Version
+	if len(v) > MaxString || !utf8.ValidString(v) || !strings.HasPrefix(long, v) || len(v) < MaxString-1 {
+		t.Errorf("version is %d bytes, valid %v; want the longest whole-character prefix within %d", len(v), utf8.ValidString(v), MaxString)
 	}
 }
