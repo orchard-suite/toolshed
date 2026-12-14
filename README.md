@@ -26,10 +26,21 @@ machine really holds. Toolshed sets that against the estate's shed.
   read-only agent tools on `/mcp`: `toolshed_machines`,
   `toolshed_machine`, `toolshed_installs`, and `toolshed_shed`.
 
+- **Keeps Intune holding every laptop pack.** `toolshed intune apply`
+  renders the shed into Intune's own objects and makes Intune match: the
+  Claude Code policy (a macOS preference profile and a Windows
+  remediation), and for each pack a macOS script for its command lines,
+  a macOS script for its plugins and skills, and one Windows remediation.
+  Each object goes to the groups of the pack's rings. It owns only objects
+  whose names start with the estate's prefix: a pack removed or renamed
+  leaves nothing behind, and a tool dropped from a pack is removed from
+  the laptops it put it on. `toolshed intune plan` says what it would
+  change. The estate's pipeline runs apply after a change to the shed
+  lands; the hub never writes to Intune.
+
 Owed, on the suite's roadmap: intake that checks each source's proof and
-re-signs, renderers that turn a pack into device policy and managed
-settings, a configuration tool's input, and a layer of the sandbox base
-image, rollout by ring, events to Annals, inventory to Orrery, sign-in for
+re-signs, renderers for a configuration tool and the sandbox base image,
+rollout by ring, events to Annals, inventory to Orrery, sign-in for
 people and OAuth on `/mcp`.
 
 ## The shed file
@@ -52,6 +63,15 @@ one of everything.
 - **Rings** say who holds a pack, canary first. A ring lists people by
   email or `*@<domain>`; a ring with no people is everyone.
 
+- **Installers** hold what a renderer needs. `installers.intune` names
+  the tenant, the prefix of every object Toolshed owns, the publisher,
+  the address tools are served from (one folder per version, with
+  `SHA256SUMS`), the Claude Code managed settings every laptop gets, and
+  optionally `macBin`, `windowsBin`, and `windowsTime`. With it set, every
+  ring of a laptop pack names its `groups`, and every `url:` or `git:`
+  marketplace its full `address`. Desktop apps and MCP servers stay with
+  the estate's app catalog; plan names each tool it does not install.
+
 `toolshed shed check <file>` names every issue in a shed file at once.
 
 ## Run it
@@ -61,7 +81,15 @@ toolshed serve          # the machine door on :8081
 toolshed migrate        # bring the database up to date, then exit
 toolshed token <name> <viewer|admin>
 toolshed shed check <file>
+toolshed intune plan <file>    # what Intune would change; changes nothing
+toolshed intune apply <file>   # make Intune hold every laptop pack
 ```
+
+`toolshed intune` signs in to Microsoft Graph with `GRAPH_TOKEN`, or the
+workload identity in `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and
+`AZURE_FEDERATED_TOKEN_FILE`, and refuses one for any tenant but the
+shed's. The identity needs `DeviceManagementConfiguration.ReadWrite.All`
+and `DeviceManagementScripts.ReadWrite.All`.
 
 | Setting | What |
 | --- | --- |

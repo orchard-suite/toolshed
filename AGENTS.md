@@ -23,14 +23,22 @@ in the estate's Vantage hub) from its first commit.
 | `internal/machines` | The domain: the store (the only code that writes its tables), routes, and agent tools. |
 | `internal/tender` | Tender's ask and post, behind platformkit's device door. |
 | `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
+| `internal/render/intune` | The Intune renderer (ORC-0078): the objects a shed's laptop packs need, the scripts they carry (`scripts/`), and apply over Microsoft Graph. |
 | `internal/azure` | Signing in to the database as the pod's workload identity. |
 | `migrations` | Numbered SQL, forward only. A shipped file is never edited. |
 | `reader` | Tender's agent-tooling reader, a module of its own. |
 
 ## Rules
 
-- Toolshed installs nothing and commands no machine. It reads reports and
-  the shed, and answers.
+- Toolshed installs nothing and commands no machine. The hub reads
+  reports and the shed, and answers. `toolshed intune` hands packs to the
+  estate's installer and is run by the estate's pipeline, never the hub.
+- A renderer owns only the objects named with the estate's prefix, and
+  deletes last, after every create and update.
+- The scripts in `internal/render/intune/scripts` run on people's
+  laptops. Each takes its values only through `__NAME__` placeholders the
+  renderer fills, quoted for its language; the render tests parse every
+  one, and the macOS scripts run against a local server.
 - A route, a tool, and a command call the same domain code. A rule is
   written once.
 - Every route is declared in its module's `Routes`; `openapi.yaml` is

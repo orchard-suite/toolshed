@@ -28,6 +28,10 @@ const usage = `toolshed <command>
   token <name> <role>       make a service token (role viewer or admin) and
                             the TOOLSHED_TOKENS line that admits it
   shed check <file>         check a shed file, naming every issue
+  intune plan <file>        say what Intune would change to hold the
+                            shed's laptop packs, and change nothing
+  intune apply <file>       make Intune hold them (ORC-0078); signs in
+                            with GRAPH_TOKEN or the workload identity
   version                   print the version
 `
 
@@ -62,6 +66,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		return checkShed(args[2], stdout, stderr)
+	case "intune":
+		if len(args) != 3 || (args[1] != "plan" && args[1] != "apply") {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		return intuneCommand(args[1], args[2], stdout, stderr)
 	case "serve", "migrate":
 		return service(args[0], stderr)
 	}
@@ -70,10 +80,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func checkShed(path string, stdout, stderr io.Writer) int {
+	s := loadShed(path, stderr)
+	if s == nil {
+		return 1
+	}
+	fmt.Fprintf(stdout, "%s: %d tools, %d packs, %d marketplaces, %s\n", path, len(s.Tools), len(s.Packs), len(s.Marketplaces), s.Digest)
+	return 0
+}
+
+// loadShed reads and checks a shed file, naming every issue on stderr;
+// nil when it is not valid.
+func loadShed(path string, stderr io.Writer) *shed.Shed {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return 1
+		return nil
 	}
 	s, err := shed.Parse(b)
 	var inv shed.Invalid
@@ -81,14 +102,13 @@ func checkShed(path string, stdout, stderr io.Writer) int {
 		for _, is := range inv {
 			fmt.Fprintf(stderr, "%s: %s: %s\n", path, is.Path, is.Message)
 		}
-		return 1
+		return nil
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return 1
+		return nil
 	}
-	fmt.Fprintf(stdout, "%s: %d tools, %d packs, %d marketplaces, %s\n", path, len(s.Tools), len(s.Packs), len(s.Marketplaces), s.Digest)
-	return 0
+	return s
 }
 
 func service(role string, stderr io.Writer) int {

@@ -8,6 +8,10 @@ version: 1
 marketplaces:
   - name: acme
     source: github:acme/agent-marketplace
+  - name: shop
+    source: url:plugins.example.com
+    # The full address, for a renderer to tell the harness.
+    address: https://plugins.example.com/marketplace.json
 
 # Every admitted tool, with its source and its version. A plugin, skill,
 # agent, or MCP server belongs to claude_code unless it names a harness.
@@ -39,6 +43,11 @@ tools:
     source: ghcr.io/acme/sandbox-base
     version: 3.0.0
 
+  - name: recap
+    kind: skill
+    source: github.com/acme/skills
+    version: 1.0.0
+
 # What each kind of machine holds. A pack names its targets: laptop for a
 # person's own machine, host for a headless agent host, sandbox for the
 # sandbox base image, whose tools go in when the image is built and never
@@ -47,13 +56,33 @@ tools:
 packs:
   - name: workstation
     targets: [laptop]
-    tools: [claude, app/Claude, orders, catalog, deploy]
+    tools: [claude, app/Claude, orders, catalog, deploy, recap]
+    # A ring's groups are the installer's: the Entra groups that hold its
+    # laptops, for `toolshed intune`.
     rings:
       - name: canary
         people: [lead@example.com, "*@platform.example.com"]
+        groups: [00000000-0000-4000-8000-0000000000c1]
       - name: everyone
+        groups: [00000000-0000-4000-8000-0000000000e1]
   - name: sandbox
     targets: [sandbox, host]
     tools: [claude, orders, catalog, base]
     rings:
       - name: everyone
+
+# What the estate's installers need. `toolshed intune plan` and
+# `toolshed intune apply` keep Intune holding every laptop pack.
+installers:
+  intune:
+    tenant: 00000000-0000-4000-8000-000000000001
+    prefix: Toolshed
+    publisher: Acme IT
+    # One folder per version: <served>/<name>/<version>/ holds SHA256SUMS
+    # and <name>-<darwin|windows>-<arm64|amd64>[.exe], or <name>.zip.
+    served: https://served.example.com/tools
+    # Claude Code managed settings every laptop gets, beside the
+    # marketplaces above.
+    settings:
+      env:
+        CATALOG_URL: https://catalog.example.com

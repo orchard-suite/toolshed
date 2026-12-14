@@ -57,6 +57,9 @@ type Shed struct {
 	Marketplaces []Marketplace `yaml:"marketplaces" json:"marketplaces"`
 	Tools        []Tool        `yaml:"tools" json:"tools"`
 	Packs        []Pack        `yaml:"packs" json:"packs"`
+	// Installers holds what a renderer needs to hand a pack to one of
+	// the estate's installers.
+	Installers Installers `yaml:"installers,omitempty" json:"installers"`
 	// Digest is sha256:<hex> of the file's bytes, so a reader can tell
 	// which shed a comparison used.
 	Digest string `yaml:"-" json:"digest"`
@@ -68,6 +71,10 @@ type Marketplace struct {
 	// Source is where it is served from, as the reader names it:
 	// github:<owner>/<repo>, git:<host>/<path>, or url:<host>.
 	Source string `yaml:"source" json:"source"`
+	// Address is the full address a harness is told to read it from,
+	// for a url: or git: source: https://<host>/<path>. A renderer needs
+	// it; the comparison does not.
+	Address string `yaml:"address,omitempty" json:"address,omitempty"`
 }
 
 // Tool is one admitted tool.
@@ -111,6 +118,9 @@ type Ring struct {
 	Name string `yaml:"name" json:"name"`
 	// People are email addresses, or *@<domain> for everyone there.
 	People []string `yaml:"people,omitempty" json:"people,omitempty"`
+	// Groups are the installer's group ids that hold the ring's
+	// machines, for a renderer.
+	Groups []string `yaml:"groups,omitempty" json:"groups,omitempty"`
 }
 
 // Issue is one thing wrong with a shed file.
@@ -161,7 +171,9 @@ func Parse(b []byte) (*Shed, error) {
 	if s.Packs == nil {
 		s.Packs = []Pack{}
 	}
-	if issues := s.check(); len(issues) > 0 {
+	issues := s.check()
+	issues = append(issues, s.checkInstallers()...)
+	if len(issues) > 0 {
 		return nil, issues
 	}
 	return &s, nil
