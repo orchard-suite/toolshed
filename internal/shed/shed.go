@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/orchard-suite/toolshed/reader"
 )
 
 // Kinds of tool a shed admits.
@@ -42,10 +44,11 @@ const (
 // Targets is every target.
 var Targets = []string{Laptop, Host, Sandbox}
 
-// Harnesses a plugin, skill, agent, or MCP server belongs to.
+// Harnesses a plugin, skill, agent, or MCP server belongs to: the ones a
+// machine's report names.
 const (
-	ClaudeCode = "claude_code"
-	Codex      = "codex"
+	ClaudeCode = reader.ClaudeCode
+	Codex      = reader.Codex
 )
 
 // Shed is one shed file.
@@ -209,8 +212,8 @@ func (s *Shed) check() Invalid {
 		if t.Source == "" {
 			add(p+".source", "is required: the tool's forge project or upstream")
 		}
-		if t.harnessed() && t.Harness != ClaudeCode && t.Harness != Codex {
-			add(p+".harness", "must be %s or %s", ClaudeCode, Codex)
+		if t.harnessed() && !slices.Contains(reader.Harnesses, t.Harness) {
+			add(p+".harness", "must be one of %s", strings.Join(reader.Harnesses, ", "))
 		}
 		if !t.harnessed() && t.Harness != "" {
 			add(p+".harness", "is only for plugins, skills, agents, and MCP servers")

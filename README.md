@@ -16,7 +16,8 @@ machine really holds. Toolshed sets that against the estate's shed.
   `reader/`, reads every agent app and command line (each copy, and how it
   was installed), every plugin and the marketplace it came from, the
   skills and agents placed outside a plugin, and every MCP server each
-  harness is wired to, for Claude Code and Codex. Tender posts it, signed
+  harness is wired to: Claude Code and Codex in full, and the MCP servers
+  of Gemini CLI and Cursor. Tender posts it, signed
   with the device's certificate, to `/tender/v1/readers/toolshed`.
 - **Sets a machine against its packs.** Each row is `ok`, `behind`,
   `ahead`, `differs`, `missing`, `duplicate`, `wrong_source`,

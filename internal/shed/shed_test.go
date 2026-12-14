@@ -92,6 +92,16 @@ tools:
   - name: files
     kind: mcp_server
     source: github.com/acme/files
+  - name: search
+    kind: mcp_server
+    harness: notepad
+    source: github.com/acme/search
+    host: search.example.com
+  - name: catalog
+    kind: mcp_server
+    harness: gemini
+    source: github.com/acme/catalog
+    host: catalog.example.com
   - name: tool
     kind: gadget
     source: x
@@ -106,7 +116,7 @@ packs:
 	if !errors.As(err, &inv) {
 		t.Fatalf("want Invalid, got %v", err)
 	}
-	want := []string{"version", "marketplaces[0].source", "tools[0].marketplace", "tools[0].version", "tools[1].host", "tools[2].kind", "packs[0].targets[0]", "packs[0].tools[0]", "packs[0].rings"}
+	want := []string{"version", "marketplaces[0].source", "tools[0].marketplace", "tools[0].version", "tools[1].host", "tools[2].harness", "tools[4].kind", "packs[0].targets[0]", "packs[0].tools[0]", "packs[0].rings"}
 	got := map[string]bool{}
 	for _, is := range inv {
 		got[is.Path] = true
@@ -115,6 +125,9 @@ packs:
 		if !got[w] {
 			t.Errorf("no issue at %s in %v", w, inv)
 		}
+	}
+	if got["tools[3].harness"] {
+		t.Errorf("gemini is a harness a report names: %v", inv)
 	}
 }
 
