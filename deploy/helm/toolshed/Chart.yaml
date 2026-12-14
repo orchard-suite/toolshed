@@ -2,5 +2,6 @@ apiVersion: v2
 name: toolshed
 description: Toolshed, the hub that knows what each machine holds for its agents and how it stands against the estate's shed.
 type: application
-version: 0.0.0
-appVersion: "0.0.0"
+# Both move with every release of the image.
+version: 0.0.0 # x-release-please-version
+appVersion: "0.0.0" # x-release-please-version

@@ -24,14 +24,8 @@
           "jsonpath": "$.version"
         },
         {
-          "type": "yaml",
-          "path": "deploy/helm/toolshed/Chart.yaml",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "yaml",
-          "path": "deploy/helm/toolshed/Chart.yaml",
-          "jsonpath": "$.appVersion"
+          "type": "generic",
+          "path": "deploy/helm/toolshed/Chart.yaml"
         }
       ]
     },
