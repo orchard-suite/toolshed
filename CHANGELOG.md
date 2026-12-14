@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.2](https://github.com/orchard-suite/toolshed/compare/v0.0.1...v0.0.2) (2026-12-14)
+
+### Features
+
+* **toolshed:** admit gemini and cursor servers ([895d791](https://github.com/orchard-suite/toolshed/commit/895d791c84db988b5175fbb6688dd57c120402a1))
+
 ## [0.0.1](https://github.com/orchard-suite/toolshed/compare/v0.0.0...v0.0.1) (2026-12-14)
 
 ### Bug Fixes
