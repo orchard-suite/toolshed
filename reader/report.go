@@ -19,7 +19,12 @@ type Report struct {
 const (
 	ClaudeCode = "claude_code"
 	Codex      = "codex"
+	Gemini     = "gemini"
+	Cursor     = "cursor"
 )
+
+// Harnesses is every harness a report names.
+var Harnesses = []string{ClaudeCode, Codex, Gemini, Cursor}
 
 // App is one copy of an agent app or command line. Two copies of one
 // app are two entries with the same name.

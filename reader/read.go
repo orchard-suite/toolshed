@@ -44,6 +44,8 @@ func Read(ctx context.Context, c Config) (Report, error) {
 	r := Report{ScannedAt: c.Now().UTC().Truncate(time.Second), OS: runtime.GOOS}
 	readClaude(c, &r)
 	readCodex(c, &r)
+	readMCPFile(Gemini, filepath.Join(c.Home, ".gemini", "settings.json"), &r)
+	readMCPFile(Cursor, filepath.Join(c.Home, ".cursor", "mcp.json"), &r)
 	r.Apps = append(readCLIs(ctx, c), readDesktop(c)...)
 	if err := ctx.Err(); err != nil {
 		return Report{}, err

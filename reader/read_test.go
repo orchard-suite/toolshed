@@ -76,6 +76,12 @@ args = ["-y", "docs", "`+secret+`"]
 TOKEN = "`+secret+`"
 `)
 	write(t, filepath.Join(home, ".codex", "skills", "triage", "SKILL.md"), "---\nname: triage\n---\n")
+	write(t, filepath.Join(home, ".gemini", "settings.json"), `{"theme": "x", "mcpServers": {
+		"orders": {"httpUrl": "https://orders.example.com/mcp", "headers": {"Authorization": "Bearer `+secret+`"}},
+		"catalog": {"url": "https://catalog.example.com/sse"},
+		"files": {"command": "/opt/files/bin/files-mcp", "env": {"KEY": "`+secret+`"}}
+	}}`)
+	write(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers": {"orders": {"url": "https://orders.example.com/mcp?key=`+secret+`"}}}`)
 
 	// Two copies of claude, one twice through a link, and one codex.
 	write(t, filepath.Join(bin, "claude"), "#!/bin/sh\n")
@@ -179,6 +185,10 @@ func TestRead(t *testing.T) {
 		{Harness: ClaudeCode, Name: "catalog", Transport: "sse", Host: "catalog.example.com", Scope: "managed"},
 		{Harness: Codex, Name: "orders", Transport: "http", Host: "orders.example.com", Scope: "user"},
 		{Harness: Codex, Name: "docs-search", Transport: "stdio", Host: "npx", Scope: "user"},
+		{Harness: Gemini, Name: "orders", Transport: "http", Host: "orders.example.com", Scope: "user"},
+		{Harness: Gemini, Name: "catalog", Transport: "sse", Host: "catalog.example.com", Scope: "user"},
+		{Harness: Gemini, Name: "files", Transport: "stdio", Host: "files-mcp", Scope: "user"},
+		{Harness: Cursor, Name: "orders", Transport: "http", Host: "orders.example.com", Scope: "user"},
 	}
 	if len(r.MCPServers) != len(want) {
 		t.Errorf("servers %+v, want %d: a server two projects share is one", r.MCPServers, len(want))

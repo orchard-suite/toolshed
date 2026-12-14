@@ -100,21 +100,42 @@ type mcpEntry struct {
 	Type    string `json:"type"`
 	URL     string `json:"url"`
 	Command string `json:"command"`
+	// HTTPURL is Gemini CLI's streamable HTTP address; its url is SSE.
+	HTTPURL string `json:"httpUrl"`
 }
 
 func (e mcpEntry) server(harness, name, scope string) MCPServer {
-	transport := e.Type
-	if transport == "" {
+	url, transport := e.URL, e.Type
+	switch {
+	case transport != "":
+	case e.HTTPURL != "":
+		url, transport = e.HTTPURL, "http"
+	case e.URL != "" && harness == Gemini:
+		transport = "sse"
+	case e.URL != "":
+		transport = "http"
+	default:
 		transport = "stdio"
-		if e.URL != "" {
-			transport = "http"
-		}
 	}
-	host := urlHost(e.URL)
+	host := urlHost(url)
 	if transport == "stdio" {
 		host = commandName(e.Command)
 	}
 	return MCPServer{Harness: harness, Name: name, Transport: transport, Host: host, Scope: scope}
+}
+
+// readMCPFile reads the MCP servers a harness keeps in one JSON file in
+// Claude Code's shape: Gemini CLI's settings and Cursor's mcp.json.
+func readMCPFile(harness, path string, r *Report) {
+	var f struct {
+		MCPServers map[string]mcpEntry `json:"mcpServers"`
+	}
+	if !readJSON(path, &f) {
+		return
+	}
+	for name, e := range f.MCPServers {
+		r.MCPServers = append(r.MCPServers, e.server(harness, name, "user"))
+	}
 }
 
 // marketplaceSource names where a marketplace comes from with no path on
