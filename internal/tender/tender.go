@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -27,7 +26,7 @@ const Path = "/tender/v1/readers/" + reader.Name
 
 // MaxString is the longest string a report may hold; Tender holds every
 // reader to it.
-const MaxString = 512
+const MaxString = reader.MaxString
 
 // MaxBody is the largest report Toolshed takes.
 const MaxBody = 4 << 20
@@ -156,7 +155,7 @@ func Parse(raw json.RawMessage) (reader.Report, error) {
 	var v any
 	_ = json.Unmarshal(raw, &v)
 	if longest(v) > MaxString {
-		return reader.Report{}, errors.New("a string is longer than 512 bytes")
+		return reader.Report{}, fmt.Errorf("a string is longer than %d bytes", MaxString)
 	}
 	return rep, nil
 }
