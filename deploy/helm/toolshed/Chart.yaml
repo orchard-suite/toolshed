@@ -3,5 +3,5 @@ name: toolshed
 description: Toolshed, the hub that knows what each machine holds for its agents and how it stands against the estate's shed.
 type: application
 # Both move with every release of the image.
-version: 0.0.2 # x-release-please-version
-appVersion: "0.0.2" # x-release-please-version
+version: 0.0.3 # x-release-please-version
+appVersion: "0.0.3" # x-release-please-version

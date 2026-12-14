@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.3](https://github.com/orchard-suite/toolshed/compare/v0.0.2...v0.0.3) (2026-12-14)
+
+### Features
+
+* **toolshed:** keep intune holding every laptop pack ([3ea4811](https://github.com/orchard-suite/toolshed/commit/3ea48119318b00b539fb8fa4c91011447b126ebe))
+
 ## [0.0.2](https://github.com/orchard-suite/toolshed/compare/v0.0.1...v0.0.2) (2026-12-14)
 
 ### Features
