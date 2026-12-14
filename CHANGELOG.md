@@ -1,1 +1,8 @@
 # Changelog
+
+## [0.0.1](https://github.com/orchard-suite/toolshed/compare/v0.0.0...v0.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* **toolshed:** move the chart's versions on release ([794d65d](https://github.com/orchard-suite/toolshed/commit/794d65dd1bd9a3bcb3dc84787c9d21843f348012))
+
