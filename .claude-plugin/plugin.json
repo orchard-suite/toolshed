@@ -1,0 +1,19 @@
+{
+  "name": "toolshed",
+  "description": "Read what each managed machine holds for its agents (apps, command lines, plugins, skills, agents, MCP servers, and marketplaces, with versions) set against the estate's shed and packs.",
+  "version": "0.0.0",
+  "author": { "name": "The Orchard authors" },
+  "homepage": "https://github.com/orchard-suite/toolshed",
+  "repository": "https://github.com/orchard-suite/toolshed",
+  "license": "MIT",
+  "keywords": ["fleet", "inventory", "agents", "plugins", "mcp"],
+  "userConfig": {
+    "token": {
+      "type": "string",
+      "title": "Toolshed token",
+      "description": "A Toolshed service token an administrator made with toolshed token. Kept in your system's secure store.",
+      "sensitive": true,
+      "required": false
+    }
+  }
+}

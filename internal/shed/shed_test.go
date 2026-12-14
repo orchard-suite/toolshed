@@ -1,0 +1,125 @@
+package shed
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+const good = `version: 1
+marketplaces:
+  - name: shop
+    source: github:acme/plugins
+tools:
+  - name: orders
+    kind: plugin
+    marketplace: shop
+    source: github.com/acme/orders
+    version: 1.2.0
+  - name: orders
+    kind: mcp_server
+    source: github.com/acme/orders
+    host: orders.example.com
+  - name: claude
+    kind: cli
+    source: npm:@anthropic-ai/claude-code
+    version: 2.1.0
+packs:
+  - name: laptop
+    targets: [laptop]
+    tools: [plugin/orders, mcp_server/orders, claude]
+    rings:
+      - name: canary
+        people: [lead@example.com, "*@platform.example.com"]
+      - name: everyone
+  - name: sandbox
+    targets: [sandbox]
+    tools: [claude]
+    rings:
+      - name: everyone
+`
+
+func TestParse(t *testing.T) {
+	s, err := Parse([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s.Digest, "sha256:") {
+		t.Errorf("digest %q", s.Digest)
+	}
+	if s.Tools[0].Harness != ClaudeCode || s.Tools[2].Harness != "" {
+		t.Errorf("a plugin defaults to claude_code and a cli has no harness: %+v", s.Tools)
+	}
+	if _, err := s.Tool("orders"); err == nil {
+		t.Error("a name two kinds share must be written kind/name")
+	}
+	if tool, err := s.Tool("claude"); err != nil || tool.Kind != CLI {
+		t.Errorf("claude: %+v %v", tool, err)
+	}
+}
+
+func TestFor(t *testing.T) {
+	s, err := Parse([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for person, ring := range map[string]string{
+		"lead@example.com":          "canary",
+		"Ops@Platform.Example.com":  "canary",
+		"someone@example.com":       "everyone",
+		"lead@example.com.evil.com": "everyone",
+	} {
+		got := s.For(Laptop, person)
+		if len(got) != 1 || got[0] != (Assigned{Pack: "laptop", Ring: ring}) {
+			t.Errorf("%s: %+v, want laptop in %s", person, got, ring)
+		}
+	}
+	if got := s.For(Sandbox, "lead@example.com"); len(got) != 1 || got[0].Pack != "sandbox" {
+		t.Errorf("a pack serves only the targets it names: %+v", got)
+	}
+}
+
+func TestInvalidNamesEveryIssue(t *testing.T) {
+	_, err := Parse([]byte(`version: 2
+marketplaces:
+  - name: shop
+    source: ftp://x
+tools:
+  - name: orders
+    kind: plugin
+    marketplace: elsewhere
+    source: github.com/acme/orders
+  - name: files
+    kind: mcp_server
+    source: github.com/acme/files
+  - name: tool
+    kind: gadget
+    source: x
+    version: "1"
+packs:
+  - name: laptop
+    targets: [phone]
+    tools: [nothing]
+    rings: []
+`))
+	var inv Invalid
+	if !errors.As(err, &inv) {
+		t.Fatalf("want Invalid, got %v", err)
+	}
+	want := []string{"version", "marketplaces[0].source", "tools[0].marketplace", "tools[0].version", "tools[1].host", "tools[2].kind", "packs[0].targets[0]", "packs[0].tools[0]", "packs[0].rings"}
+	got := map[string]bool{}
+	for _, is := range inv {
+		got[is.Path] = true
+	}
+	for _, w := range want {
+		if !got[w] {
+			t.Errorf("no issue at %s in %v", w, inv)
+		}
+	}
+}
+
+func TestUnknownFieldIsRefused(t *testing.T) {
+	if _, err := Parse([]byte("version: 1\ntoolz: []\n")); err == nil {
+		t.Error("a misspelt key must be refused, not ignored")
+	}
+}

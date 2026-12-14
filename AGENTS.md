@@ -1,0 +1,80 @@
+# Toolshed
+
+What may run on an estate's machines, where it came from, and whether
+each machine holds it. Read `README.md` first.
+
+This repository is public and estate-neutral. Every name in a test, an
+example, or a doc comes from the fixture world:
+https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
+
+## Shape
+
+Built to the suite architecture (the document `orchard/suite-architecture`
+in the estate's Vantage hub) from its first commit.
+
+| Path | Holds |
+| --- | --- |
+| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `version`. Wiring only. |
+| `internal/app` | Settings, checked at start, and the wiring of the modules and the machine door. |
+| `internal/api` | The error body, request ids, the access log, cursors, and the route declarations `openapi.yaml` is generated from. |
+| `internal/gate` | Service tokens on the machine door. |
+| `internal/shed` | The shed file format: parse, check, and which packs a machine holds. |
+| `internal/compare` | A report set against a shed. Pure: reads both, writes nothing. |
+| `internal/machines` | The domain: the store (the only code that writes its tables), routes, and agent tools. |
+| `internal/tender` | Tender's ask and post, behind platformkit's device door. |
+| `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
+| `internal/azure` | Signing in to the database as the pod's workload identity. |
+| `migrations` | Numbered SQL, forward only. A shipped file is never edited. |
+| `reader` | Tender's agent-tooling reader, a module of its own. |
+
+## Rules
+
+- Toolshed installs nothing and commands no machine. It reads reports and
+  the shed, and answers.
+- A route, a tool, and a command call the same domain code. A rule is
+  written once.
+- Every route is declared in its module's `Routes`; `openapi.yaml` is
+  generated from them. After a route change run
+  `TOOLSHED_WRITE_OPENAPI=1 go test ./internal/app -run TestDefinition`.
+- Every error, on every route, is the one body: `error`, `code`,
+  `requestId`, and `details`. A 500 never shows its message.
+- An agent tool's answer is bounded, and names the call that reads more.
+  A tool that changes something needs a personal token; today every tool
+  only reads.
+- Logs are JSON lines on stdout with `component`; never a token or a
+  report's contents.
+- `reader/` is its own module (`github.com/orchard-suite/toolshed/reader`)
+  that Tender imports: the standard library only. Its exported surface
+  (`Name`, `Version`, `Config`, `Read`, the report types) is a wire
+  contract with Tender and with `internal/tender`; a change to the
+  report's shape is a new report version, never an edit of version 1. It
+  only reads, and runs a command line only to ask its version. A report
+  never carries a path, a command's arguments, an environment value, a
+  header, a URL's path or query, or a file's contents. Commit its changes
+  scoped `reader`; they release as `reader/v<version>`.
+- No file grows past 600 lines.
+
+## Checks
+
+```bash
+make check
+```
+
+It runs gofmt, vet, every test (the store's against a throwaway Postgres
+started from the binaries on `PATH`, or the server
+`TOOLSHED_TEST_DATABASE_URL` names), vet of the reader for Windows, the
+example shed, the file-size gate, and `helm lint`.
+
+## Delivery
+
+Agents push to main and land with `make land` (`make land BRANCH=<branch>`
+from a worktree): `release-damnit land` runs `make check` on the tree that
+lands and signs a landing proof the release verifies. CI verifies that
+proof and builds at once through the pipeline kit, and runs `make check`
+again as a witness in a run of its own. A release versions every `feat`
+and `fix` since each package's last tag, builds
+`ghcr.io/orchard-suite/toolshed:<version>` for `linux/amd64` and the
+plugin beside it, both signed, then moves the branch `released`. The
+reader tags `reader/v<version>` and builds nothing. Never edit `VERSION`,
+the manifest, the chart's versions, the plugin's version, or
+`CHANGELOG.md` by hand.

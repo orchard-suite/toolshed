@@ -1,0 +1,48 @@
+# Every value works anywhere or is empty and turns its feature off. An
+# estate's own values live in its own repository.
+image:
+  repository: ghcr.io/orchard-suite/toolshed
+  # Empty is the chart's appVersion.
+  tag: ""
+replicas: 2
+
+# PUBLIC_URL: the hub's own origin. The device door checks each post's
+# audience against it.
+publicUrl: ""
+logLevel: info
+
+database:
+  # password: DATABASE_URL carries the password. azure: the pod signs in
+  # as its workload identity.
+  auth: password
+  # A Secret with the key DATABASE_URL.
+  existingSecret: ""
+
+# A Secret with the key TOOLSHED_TOKENS: one <name>:<role>:<sha256> line
+# per token, made with `toolshed token`.
+tokensSecret: ""
+
+# The shed file: a ConfigMap with the key shed.yaml. Empty is the empty
+# shed, where every tool on a machine is unapproved.
+shedConfigMap: ""
+
+device:
+  # A ConfigMap with the key ca.pem: the estate's device authority.
+  # Empty turns the device door off, and no machine can report.
+  caConfigMap: ""
+  idFrom: ""
+  personFrom: ""
+  reportEveryMinutes: 60
+
+serviceAccount:
+  name: ""
+  annotations: {}
+podLabels: {}
+
+otel:
+  # OTEL_EXPORTER_OTLP_ENDPOINT. Empty sends nothing.
+  endpoint: ""
+
+resources:
+  requests: {cpu: 20m, memory: 48Mi}
+  limits: {memory: 256Mi}

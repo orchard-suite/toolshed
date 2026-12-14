@@ -1,0 +1,72 @@
+# What this repository builds, for the Orrery of an estate that reads it.
+# Muster reads this file with the repository and writes the service, its
+# logo, the APIs it provides, and the APIs it calls; an estate that does not
+# read this repository never lists it.
+service: github/orchard-suite/toolshed
+fields:
+  category: Agent tooling
+provides:
+- id: api
+  title: Toolshed API
+  kind: rest
+  definition: openapi.yaml
+  description: Machines, their packs, every copy of a tool across machines, and the shed in effect, for people and agents with a Toolshed token.
+- id: tender
+  title: Toolshed reader for Tender
+  kind: rest
+  description: Where a device's Tender agent asks what Toolshed takes and posts its agent-tooling report, behind the device door.
+- id: mcp
+  title: Toolshed agent tools
+  kind: mcp
+  description: toolshed_machines, toolshed_machine, toolshed_installs, and toolshed_shed, over MCP's streamable HTTP.
+consumes: []
+# Product areas and features (decision 1011): what Toolshed lets people and
+# agents do, each feature with every door to it.
+areas:
+- id: machines
+  title: Machines
+- id: shed
+  title: Shed
+- id: operating
+  title: Operating
+features:
+- id: machine-reports
+  title: Machine reports
+  area: machines
+  status: released
+  since: 0.1.0
+  surfaces:
+    api: ["GET /tender/v1/readers/toolshed", "POST /tender/v1/readers/toolshed"]
+- id: machine-fit
+  title: A machine against its packs
+  area: machines
+  status: released
+  since: 0.1.0
+  surfaces:
+    api: ["GET /v1/machines", "GET /v1/machines/{id}"]
+    tools: [toolshed_machines, toolshed_machine]
+- id: installs
+  title: Who holds a tool
+  area: machines
+  status: released
+  since: 0.1.0
+  surfaces:
+    api: ["GET /v1/installs"]
+    tools: [toolshed_installs]
+- id: shed
+  title: The shed in effect
+  area: shed
+  status: released
+  since: 0.1.0
+  surfaces:
+    api: ["GET /v1/shed"]
+    tools: [toolshed_shed]
+    commands: [toolshed shed check]
+- id: service
+  title: Running Toolshed
+  area: operating
+  status: released
+  since: 0.1.0
+  surfaces:
+    commands: [toolshed serve, toolshed migrate, toolshed token, toolshed version]
+    api: ["GET /healthz", "GET /readyz", "GET /v1/openapi.json", "POST /mcp"]

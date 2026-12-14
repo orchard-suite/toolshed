@@ -1,0 +1,7 @@
+{
+  "toolshed": {
+    "type": "http",
+    "url": "${TOOLSHED_URL}/mcp",
+    "headers": { "Authorization": "Bearer ${TOOLSHED_TOKEN:-${user_config.token}}" }
+  }
+}

@@ -1,0 +1,54 @@
+name: Build
+
+# What a release publishes, through the pipeline kit (orchard-suite/pipelines).
+# The release calls this with the tag it just cut; run it by hand to build a
+# tag again. It publishes ghcr.io/orchard-suite/toolshed:<version>, signed,
+# with an SBOM, and the agent plugin beside it as
+# ghcr.io/orchard-suite/toolshed:plugin-<version>. A reader tag
+# (reader/v<version>) builds nothing: Tender takes the module from Go's
+# proxy.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+  # Needed to get an OIDC token for keyless signing.
+  id-token: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: orchard-suite/pipelines/actions/image@v2
+        with:
+          tag: ${{ inputs.tag }}
+          image: ghcr.io/orchard-suite/toolshed
+          description: "toolshed: what each machine holds for its agents, against the estate's shed"
+
+  plugin:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: orchard-suite/pipelines/actions/plugin@v2
+        with:
+          tag: ${{ inputs.tag }}
+          image: ghcr.io/orchard-suite/toolshed
+          name: toolshed

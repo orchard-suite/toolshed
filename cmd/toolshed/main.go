@@ -1,0 +1,134 @@
+// Command toolshed is Toolshed: the hub that knows what each machine
+// holds for its agents and how it stands against the estate's shed.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/orchard-suite/platformkit/v3/telemetry"
+
+	"github.com/orchard-suite/toolshed/internal/app"
+	"github.com/orchard-suite/toolshed/internal/gate"
+	"github.com/orchard-suite/toolshed/internal/shed"
+)
+
+// version is set at build time.
+var version = "dev"
+
+const usage = `toolshed <command>
+
+  serve                     run the hub: the machine door on :8081
+  migrate                   bring the database up to date, then exit
+  token <name> <role>       make a service token (role viewer or admin) and
+                            the TOOLSHED_TOKENS line that admits it
+  shed check <file>         check a shed file, naming every issue
+  version                   print the version
+`
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "version":
+		fmt.Fprintln(stdout, version)
+		return 0
+	case "token":
+		if len(args) != 3 {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		token, line, err := gate.Mint(args[1], args[2])
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		fmt.Fprintf(stdout, "token, shown once: %s\nadd to TOOLSHED_TOKENS: %s\n", token, line)
+		return 0
+	case "shed":
+		if len(args) != 3 || args[1] != "check" {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		return checkShed(args[2], stdout, stderr)
+	case "serve", "migrate":
+		return service(args[0], stderr)
+	}
+	fmt.Fprint(stderr, usage)
+	return 2
+}
+
+func checkShed(path string, stdout, stderr io.Writer) int {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	s, err := shed.Parse(b)
+	var inv shed.Invalid
+	if errors.As(err, &inv) {
+		for _, is := range inv {
+			fmt.Fprintf(stderr, "%s: %s: %s\n", path, is.Path, is.Message)
+		}
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "%s: %d tools, %d packs, %d marketplaces, %s\n", path, len(s.Tools), len(s.Packs), len(s.Marketplaces), s.Digest)
+	return 0
+}
+
+func service(role string, stderr io.Writer) int {
+	settings, err := app.Load(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	log := telemetry.NewLogger(os.Stdout, "toolshed", version, telemetry.ParseLevel(settings.LogLevel))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	shutdown, err := telemetry.Setup(ctx, "toolshed", version)
+	if err != nil {
+		log.Error("telemetry.failed", "component", "app", "error", err.Error())
+		return 1
+	}
+	defer shutdown(context.Background())
+	store, err := app.OpenStore(settings)
+	if err != nil {
+		log.Error("store.failed", "component", "app", "error", err.Error())
+		return 1
+	}
+	defer store.Close()
+	n, err := store.Migrate(ctx)
+	if err != nil {
+		log.Error("migrate.failed", "component", "store", "error", err.Error())
+		return 1
+	}
+	log.Info("migrate.done", "component", "store", "applied", n)
+	if role == "migrate" {
+		return 0
+	}
+	a, err := app.New(settings, version, log, store)
+	if err != nil {
+		log.Error("start.failed", "component", "app", "error", err.Error())
+		return 2
+	}
+	if err := a.Serve(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		log.Error("serve.failed", "component", "app", "error", err.Error())
+		return 1
+	}
+	return 0
+}

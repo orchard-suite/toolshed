@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "toolshed.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {{- include "toolshed.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "toolshed.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      {{- if .Values.serviceAccount.name }}
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      {{- end }}
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: migrate
+          image: {{ include "toolshed.image" . }}
+          args: [migrate]
+          env: {{- include "toolshed.env" . | nindent 12 }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      containers:
+        - name: toolshed
+          image: {{ include "toolshed.image" . }}
+          args: [serve]
+          ports:
+            - {name: machine, containerPort: 8081}
+          env: {{- include "toolshed.env" . | nindent 12 }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: machine}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: machine}
+            periodSeconds: 20
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            {{- if .Values.shedConfigMap }}
+            - {name: shed, mountPath: /etc/toolshed/shed, readOnly: true}
+            {{- end }}
+            {{- if .Values.device.caConfigMap }}
+            - {name: device-ca, mountPath: /etc/toolshed/device, readOnly: true}
+            {{- end }}
+      volumes:
+        {{- if .Values.shedConfigMap }}
+        - name: shed
+          configMap: {name: {{ .Values.shedConfigMap }}}
+        {{- end }}
+        {{- if .Values.device.caConfigMap }}
+        - name: device-ca
+          configMap: {name: {{ .Values.device.caConfigMap }}}
+        {{- end }}

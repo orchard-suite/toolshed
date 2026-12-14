@@ -1,0 +1,229 @@
+components:
+    schemas:
+        Error:
+            properties:
+                code:
+                    type: string
+                details:
+                    type: object
+                error:
+                    type: string
+                requestId:
+                    type: string
+            required:
+                - error
+                - code
+                - requestId
+            type: object
+    securitySchemes:
+        bearer:
+            scheme: bearer
+            type: http
+        device:
+            description: A JWS the device signs with its certificate's key
+            scheme: Device
+            type: http
+info:
+    title: Toolshed
+    version: see VERSION
+openapi: 3.1.0
+paths:
+    /healthz:
+        get:
+            operationId: getHealthz
+            responses:
+                "200":
+                    description: ok and version
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: The process runs
+    /mcp:
+        post:
+            operationId: postMcp
+            responses:
+                "200":
+                    description: An MCP answer
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: The agent tools, over MCP's streamable HTTP
+            x-required-role: viewer
+    /readyz:
+        get:
+            operationId: getReadyz
+            responses:
+                "200":
+                    description: ok
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: Toolshed can serve
+    /tender/v1/readers/toolshed:
+        get:
+            operationId: getTenderV1ReadersToolshed
+            responses:
+                "200":
+                    description: accept, version, and every
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: A device asks whether Toolshed takes its agent-tooling report, and how often
+            x-required-role: device
+        post:
+            operationId: postTenderV1ReadersToolshed
+            responses:
+                "200":
+                    description: Kept
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: A device posts its agent-tooling report, which replaces its last
+            x-required-role: device
+    /v1/installs:
+        get:
+            operationId: getV1Installs
+            parameters:
+                - description: plugin, skill, agent, mcp_server, cli, or app
+                  in: query
+                  name: kind
+                  schema:
+                    type: string
+                - description: ""
+                  in: query
+                  name: name
+                  schema:
+                    type: string
+                - description: claude_code or codex
+                  in: query
+                  name: harness
+                  schema:
+                    type: string
+                - description: Machines per page
+                  in: query
+                  name: limit
+                  schema:
+                    type: string
+                - description: ""
+                  in: query
+                  name: cursor
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: A page of copies
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: Every copy of one tool on every machine, each judged against its machine's packs
+            x-required-role: viewer
+    /v1/machines:
+        get:
+            operationId: getV1Machines
+            parameters:
+                - description: Keep one person's machines
+                  in: query
+                  name: person
+                  schema:
+                    type: string
+                - description: Keep machines with a row of this status
+                  in: query
+                  name: status
+                  schema:
+                    type: string
+                - description: ""
+                  in: query
+                  name: limit
+                  schema:
+                    type: string
+                - description: ""
+                  in: query
+                  name: cursor
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: A page of machines
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: Machines that have reported, each with its packs and its counts by status
+            x-required-role: viewer
+    /v1/machines/{id}:
+        get:
+            operationId: getV1MachinesId
+            parameters:
+                - in: path
+                  name: id
+                  required: true
+                  schema:
+                    type: string
+                - description: Keep rows of this status
+                  in: query
+                  name: status
+                  schema:
+                    type: string
+                - description: At most this many rows; all when absent
+                  in: query
+                  name: limit
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: The machine, its packs, and its rows
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: One machine set against its packs, worst rows first
+            x-required-role: viewer
+    /v1/openapi.json:
+        get:
+            operationId: getV1OpenapiJson
+            responses:
+                "200":
+                    description: OpenAPI 3.1
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: This definition
+    /v1/shed:
+        get:
+            operationId: getV1Shed
+            responses:
+                "200":
+                    description: The shed
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: 'The shed in effect: marketplaces, admitted tools, and packs'
+            x-required-role: viewer

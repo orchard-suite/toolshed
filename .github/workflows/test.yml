@@ -1,0 +1,30 @@
+name: Test
+
+on:
+  pull_request:
+  # Every push to main runs the check again from a clean checkout, as a
+  # witness in a run of its own beside the release (ORC-5004).
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The store's tests start a throwaway Postgres from the runner's own
+      # binaries, as they do on a laptop.
+      - run: make check

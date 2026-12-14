@@ -1,0 +1,59 @@
+# An example shed file. An estate keeps its own in its own repository;
+# every change to it is a reviewed change. `toolshed shed check <file>`
+# names every issue.
+version: 1
+
+# Where plugins may come from. A marketplace a machine knows that is not
+# here is unapproved.
+marketplaces:
+  - name: acme
+    source: github:acme/agent-marketplace
+
+# Every admitted tool, with its source and its version. A plugin, skill,
+# agent, or MCP server belongs to claude_code unless it names a harness.
+tools:
+  - name: claude
+    kind: cli
+    source: npm:@anthropic-ai/claude-code
+    version: 2.1.0
+  - name: Claude
+    kind: app
+    source: https://claude.ai/download
+    version: 1.5.0
+  - name: orders
+    kind: plugin
+    marketplace: acme
+    source: github.com/acme/orders
+    signer: https://github.com/acme/orders/.github/workflows/build.yml@refs/heads/main
+    version: 1.2.0
+  - name: catalog
+    kind: mcp_server
+    source: github.com/acme/catalog
+    host: catalog.example.com
+  - name: deploy
+    kind: skill
+    source: github.com/acme/skills
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: base
+    kind: image
+    source: ghcr.io/acme/sandbox-base
+    version: 3.0.0
+
+# What each kind of machine holds. A pack names its targets: laptop for a
+# person's own machine, host for a headless agent host, sandbox for the
+# sandbox base image, whose tools go in when the image is built and never
+# when a sandbox starts. Rings say who holds the pack, canary first; a ring
+# with no people is everyone.
+packs:
+  - name: workstation
+    targets: [laptop]
+    tools: [claude, app/Claude, orders, catalog, deploy]
+    rings:
+      - name: canary
+        people: [lead@example.com, "*@platform.example.com"]
+      - name: everyone
+  - name: sandbox
+    targets: [sandbox, host]
+    tools: [claude, orders, catalog, base]
+    rings:
+      - name: everyone

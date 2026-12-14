@@ -1,0 +1,45 @@
+name: Release
+
+# Every push to main may release. The landing already ran the full check and
+# signed its proof, so the release verifies that proof and builds at once,
+# through the pipeline kit (orchard-suite/pipelines). The witness runs the
+# check again in a run of its own (test.yml), from a clean checkout, so this
+# run ends when the release publishes (ORC-5004).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  # The build signs keyless; a called workflow gets no more than this.
+  id-token: write
+
+jobs:
+  version:
+    uses: orchard-suite/pipelines/.github/workflows/version.yml@v2
+    with:
+      allowed-signers: ${{ vars.RELEASE_DAMNIT_ALLOWED_SIGNERS }}
+
+  build:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+
+  # Moves the branch `released` an estate deploys from, once everything the
+  # release publishes is published and signed.
+  released:
+    needs: [version, build]
+    permissions:
+      contents: write
+      packages: read
+    uses: ./.github/workflows/released.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}

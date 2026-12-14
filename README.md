@@ -1,0 +1,93 @@
+# Toolshed
+
+Toolshed answers one question for an estate: what may run on its
+machines, where it came from, and whether each machine holds it. It is a
+member of the Orchard suite, on the floor beside Rootstock: Rootstock
+delivers software to environments, Toolshed delivers tools to machines.
+
+It installs nothing. The estate's own installers (device management, the
+harness's managed settings, a configuration tool, the sandbox base image)
+put tools on machines. Tender, the suite's device agent, reports what each
+machine really holds. Toolshed sets that against the estate's shed.
+
+## What it does today
+
+- **Takes each machine's report.** Tender's agent-tooling reader, in
+  `reader/`, reads every agent app and command line (each copy, and how it
+  was installed), every plugin and the marketplace it came from, the
+  skills and agents placed outside a plugin, and every MCP server each
+  harness is wired to, for Claude Code and Codex. Tender posts it, signed
+  with the device's certificate, to `/tender/v1/readers/toolshed`.
+- **Sets a machine against its packs.** Each row is `ok`, `behind`,
+  `ahead`, `differs`, `missing`, `duplicate`, `wrong_source`,
+  `not_in_pack`, or `unapproved`, worst first.
+- **Answers people and agents.** `/v1` on the machine door, and four
+  read-only agent tools on `/mcp`: `toolshed_machines`,
+  `toolshed_machine`, `toolshed_installs`, and `toolshed_shed`.
+
+Owed, on the suite's roadmap: intake that checks each source's proof and
+re-signs, renderers that turn a pack into device policy and managed
+settings, a configuration tool's input, and a layer of the sandbox base
+image, rollout by ring, events to Annals, inventory to Orrery, sign-in for
+people and OAuth on `/mcp`.
+
+## The shed file
+
+One reviewed file in the estate's own repository is the desired state:
+the marketplaces plugins may come from, every admitted tool with its source
+and version, and the packs. [`examples/shed.yaml`](examples/shed.yaml) has
+one of everything.
+
+- A **tool** has a `name`, a `kind` (`plugin`, `skill`, `agent`,
+  `mcp_server`, `cli`, `app`, `image`), a `source`, and a `version`, or a
+  `digest` for a skill or an agent. A plugin names its `marketplace`; an
+  MCP server names the `host` it must point at. A plugin, skill, agent, or
+  MCP server belongs to `claude_code` unless it names a `harness`.
+- A **pack** names its `targets`: `laptop` for a person's own machine,
+  `host` for a headless agent host, `sandbox` for the sandbox base image.
+  A sandbox pack's tools go into the image when it is built, never when a
+  sandbox starts. A pack lists its `tools`, by name, or `kind/name` where
+  two kinds share one.
+- **Rings** say who holds a pack, canary first. A ring lists people by
+  email or `*@<domain>`; a ring with no people is everyone.
+
+`toolshed shed check <file>` names every issue in a shed file at once.
+
+## Run it
+
+```bash
+toolshed serve          # the machine door on :8081
+toolshed migrate        # bring the database up to date, then exit
+toolshed token <name> <viewer|admin>
+toolshed shed check <file>
+```
+
+| Setting | What |
+| --- | --- |
+| `DATABASE_URL` | Toolshed's own Postgres database. Required. |
+| `DATABASE_AUTH` | `password` (the default), or `azure` to sign in as the pod's workload identity. |
+| `PUBLIC_URL` | The hub's origin. The device door checks each post's audience against it. |
+| `TOOLSHED_SHED_FILE` | The shed file. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change; a change that does not parse keeps the last good shed. |
+| `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |
+| `DEVICE_CA_FILE` | The estate's device authority, PEM. Empty turns the device door off. |
+| `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |
+| `TOOLSHED_REPORT_EVERY_MINUTES` | How often a device is asked to report. 60 by default. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where traces and metrics go. Empty sends none. |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, or `error`. |
+
+`deploy/helm/toolshed` is a chart with no estate in its values. The image
+is `ghcr.io/orchard-suite/toolshed:<version>`, and the agent plugin
+`ghcr.io/orchard-suite/toolshed:plugin-<version>`.
+
+A machine reports once Tender holds the reader's address:
+
+```yaml
+readers:
+  toolshed:
+    address: https://toolshed.example.com
+    settings: { clis: [hedge, release-damnit] }   # more command lines to look for
+```
+
+## License
+
+MIT.

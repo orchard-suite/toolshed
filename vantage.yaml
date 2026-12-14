@@ -1,0 +1,8 @@
+# Where Toolshed's documents, decisions, and roadmap live. It names no hub
+# and no workspace: each estate maps this repository to its hub and
+# workspace in its own Vantage settings. Toolshed's decisions and roadmap
+# are the suite's until it keeps a registry of its own.
+document: toolshed
+decisions: ORC
+roadmap: ORCW
+watch: [cmd/, internal/, migrations/, reader/, deploy/, skills/, .claude-plugin/, .mcp.json, examples/, README.md, AGENTS.md, orrery.yaml, openapi.yaml]
