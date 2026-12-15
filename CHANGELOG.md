@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.4](https://github.com/orchard-suite/toolshed/compare/v0.0.3...v0.0.4) (2026-12-15)
+
+### Bug Fixes
+
+* **toolshed:** run laptop scripts on stock shells ([d27123c](https://github.com/orchard-suite/toolshed/commit/d27123c1613db8105e30d82b0fd574733c998e8e))
+
 ## [0.0.3](https://github.com/orchard-suite/toolshed/compare/v0.0.2...v0.0.3) (2026-12-14)
 
 ### Features
