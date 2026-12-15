@@ -225,13 +225,19 @@ func TestScriptsParse(t *testing.T) {
 			path := filepath.Join(dir, fmt.Sprintf("%d-%s", i, f))
 			if o.Collection == ShellScripts {
 				os.WriteFile(path+".sh", []byte(text), 0o755)
-				if out, err := exec.Command("bash", "-n", path+".sh").CombinedOutput(); err != nil {
+				if out, err := exec.Command(macBash(), "-n", path+".sh").CombinedOutput(); err != nil {
 					t.Errorf("%s does not parse: %s", o.Name, out)
 				}
 				continue
 			}
 			os.WriteFile(path+".ps1", []byte(text), 0o644)
 			ps = append(ps, path+".ps1")
+		}
+	}
+	for _, p := range ps {
+		b, _ := os.ReadFile(p)
+		if clash := caseClash(string(b)); clash != "" {
+			t.Errorf("%s: PowerShell names ignore case, so %s are one variable", p, clash)
 		}
 	}
 	if len(ps) != 6 {

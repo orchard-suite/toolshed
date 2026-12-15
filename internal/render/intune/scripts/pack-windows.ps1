@@ -16,10 +16,10 @@ $State = Join-Path $env:ProgramData "Toolshed\packs\$Pack"
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
 $script:Lacks = @()
 
-function Get-Served($Name, $Version, $File, $Dir) {
-  $out = Join-Path $Dir $File
-  Invoke-WebRequest -UseBasicParsing -Uri "$Served/$Name/$Version/$File" -OutFile $out
-  $sums = (Invoke-WebRequest -UseBasicParsing -Uri "$Served/$Name/$Version/SHA256SUMS").Content
+function Get-Served($Tool, $Release, $File, $Into) {
+  $out = Join-Path $Into $File
+  Invoke-WebRequest -UseBasicParsing -Uri "$Served/$Tool/$Release/$File" -OutFile $out
+  $sums = (Invoke-WebRequest -UseBasicParsing -Uri "$Served/$Tool/$Release/SHA256SUMS").Content
   if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
   $want = ($sums -split "`n" | Where-Object { $_ -match "\s\*?$([regex]::Escape($File))\s*$" } | Select-Object -First 1) -split '\s+' | Select-Object -First 1
   if (-not $want -or (Get-FileHash -Algorithm SHA256 $out).Hash -ne $want.ToUpper()) { throw "checksum differs for $File" }
@@ -87,12 +87,12 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
     }
   }
 
-  $skills = Join-Path $claude 'skills'
+  $skillsDir = Join-Path $claude 'skills'
   $wantSkills = @{}
   foreach ($s in $Skills) {
     $name, $version = $s -split '=', 2
     $wantSkills[$name] = $true
-    $dir = Join-Path $skills $name
+    $dir = Join-Path $skillsDir $name
     $mark = Join-Path $dir '.toolshed'
     if ((Test-Path (Join-Path $dir 'SKILL.md')) -and (Get-Content $mark -ErrorAction SilentlyContinue) -eq "pack=$Pack version=$version") { continue }
     if (-not $Fix) { $script:Lacks += "skill $name $version"; continue }
@@ -107,14 +107,14 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
         Move-Item $dir (Join-Path $kept "$name-$(Get-Date -Format yyyyMMddHHmmss)")
       }
       Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $dir
-      New-Item -ItemType Directory -Force $skills | Out-Null
+      New-Item -ItemType Directory -Force $skillsDir | Out-Null
       Move-Item (Join-Path $tmp 'x') $dir
       Set-Content -NoNewline $mark "pack=$Pack version=$version"
       Write-Output "toolshed: ${Pack}: skill $name $version installed"
     } catch { $script:Lacks += "skill $name $version"; Write-Output "toolshed: ${Pack}: skill $name failed: $($_.Exception.Message)" }
     finally { Remove-Item -Recurse -Force $tmp }
   }
-  foreach ($mark in Get-ChildItem -Force (Join-Path $skills '*\.toolshed') -ErrorAction SilentlyContinue) {
+  foreach ($mark in Get-ChildItem -Force (Join-Path $skillsDir '*\.toolshed') -ErrorAction SilentlyContinue) {
     $name = Split-Path -Leaf $mark.DirectoryName
     if ($wantSkills.ContainsKey($name) -or (Get-Content $mark.FullName) -notmatch "^pack=$([regex]::Escape($Pack)) ") { continue }
     if (-not $Fix) { $script:Lacks += "remove skill $name"; continue }

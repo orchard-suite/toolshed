@@ -15,7 +15,7 @@ if [ ${#PLUGINS[@]} -gt 0 ]; then
     echo "toolshed: $PACK: plugins wait: Claude Code is not installed"
   else
     installed="$HOME/.claude/plugins/installed_plugins.json"
-    for p in "${PLUGINS[@]}"; do
+    for p in ${PLUGINS[@]+"${PLUGINS[@]}"}; do
       if [ -f "$installed" ] && grep -q "\"$p\"" "$installed"; then
         echo "toolshed: $PACK: plugin $p current"
         continue
@@ -33,7 +33,7 @@ fi
 
 skills="$HOME/.claude/skills"
 want=" "
-for s in "${SKILLS[@]}"; do
+for s in ${SKILLS[@]+"${SKILLS[@]}"}; do
   name=${s%%=*} version=${s#*=}
   want="$want$name "
   dir="$skills/$name" mark="$skills/$name/.toolshed"

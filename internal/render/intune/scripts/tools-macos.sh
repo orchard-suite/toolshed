@@ -12,7 +12,7 @@ mkdir -p "$STATE/$PACK" "$BIN"
 case "$(uname -m)" in arm64) ARCH=arm64 ;; *) ARCH=amd64 ;; esac
 status=0
 want=" "
-for t in "${TOOLS[@]}"; do
+for t in ${TOOLS[@]+"${TOOLS[@]}"}; do
   name=${t%%=*} version=${t#*=}
   want="$want$name "
   if [ -x "$BIN/$name" ] && [ "$(cat "$STATE/$PACK/$name" 2>/dev/null)" = "$version" ]; then

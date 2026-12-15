@@ -49,7 +49,7 @@ func needUnix(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the macOS scripts run on a Unix shell")
 	}
-	for _, c := range []string{"bash", "curl", "unzip"} {
+	for _, c := range []string{macBash(), "curl", "unzip"} {
 		if _, err := exec.LookPath(c); err != nil {
 			t.Skip(c + " is not installed")
 		}
@@ -81,7 +81,7 @@ func script(t *testing.T, text, name, srv string) string {
 
 func run(t *testing.T, path string, env ...string) string {
 	t.Helper()
-	cmd := exec.Command("bash", path)
+	cmd := exec.Command(macBash(), path)
 	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
