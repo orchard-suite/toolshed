@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/orchard-suite/toolshed/internal/shed"
+	"gopkg.in/yaml.v3"
 )
 
 //go:embed scripts/*
@@ -176,7 +177,7 @@ func policy(s *shed.Shed, in shed.Intune, groups []string) ([]Object, error) {
 }
 
 func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object, []Skipped, error) {
-	var tools, plugins, skills []string
+	var tools, plugins, skills, services []string
 	var skipped []Skipped
 	skip := func(t shed.Tool, why string) {
 		skipped = append(skipped, Skipped{Pack: p.Name, Tool: t.ID(), Why: why})
@@ -189,6 +190,13 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 		switch {
 		case t.Kind == shed.CLI && t.Version != "":
 			tools = append(tools, t.Name+"="+t.Version)
+			if t.Service != nil {
+				b, err := yaml.Marshal(t.Service.Settings)
+				if err != nil {
+					return nil, nil, fmt.Errorf("tool %s: settings: %w", t.Name, err)
+				}
+				services = append(services, t.Name+"="+base64.StdEncoding.EncodeToString(b))
+			}
 		case t.Kind == shed.Plugin && t.Harness == shed.ClaudeCode:
 			plugins = append(plugins, t.Name+"@"+t.Marketplace)
 		case t.Kind == shed.Skill && t.Harness == shed.ClaudeCode && t.Version != "":
@@ -212,7 +220,7 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 	var out []Object
 	if len(tools) > 0 {
 		v := with(vars, "BIN", in.MacBin)
-		v["TOOLS"] = shellList(tools)
+		v["TOOLS"], v["SERVICES"] = shellList(tools), shellList(services)
 		sh, err := fill("tools-macos.sh", shellQuote, v)
 		if err != nil {
 			return nil, nil, err
@@ -229,7 +237,7 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 		out = append(out, shell(in.Prefix+" | "+p.Name+" | plugins and skills (macOS)", "toolshed-agent.sh", "user", sh, groups))
 	}
 	v := with(vars, "BIN", in.WindowsBin)
-	v["TOOLS"], v["PLUGINS"], v["SKILLS"] = psList(tools), psList(plugins), psList(skills)
+	v["TOOLS"], v["PLUGINS"], v["SKILLS"], v["SERVICES"] = psList(tools), psList(plugins), psList(skills), psList(services)
 	ps, err := fill("pack-windows.ps1", powershell, v)
 	if err != nil {
 		return nil, nil, err
@@ -294,7 +302,7 @@ func fill(file string, quote func(string) string, vars map[string]string) (strin
 	}
 	s := string(b)
 	for k, v := range vars {
-		if k == "TOOLS" || k == "PLUGINS" || k == "SKILLS" {
+		if k == "TOOLS" || k == "PLUGINS" || k == "SKILLS" || k == "SERVICES" {
 			s = strings.ReplaceAll(s, "__"+k+"__", v)
 			continue
 		}

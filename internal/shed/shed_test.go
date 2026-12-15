@@ -136,3 +136,18 @@ func TestUnknownFieldIsRefused(t *testing.T) {
 		t.Error("a misspelt key must be refused, not ignored")
 	}
 }
+
+func TestServiceIsForCommandLines(t *testing.T) {
+	text := strings.Replace(good, "    version: 2.1.0\n", "    version: 2.1.0\n    service: {settings: {readers: {toolshed: {address: https://toolshed.example.com}}}}\n", 1)
+	s, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Tool("claude"); c.Service == nil || c.Service.Settings["readers"] == nil {
+		t.Errorf("a command line keeps its service's settings, got %+v", c.Service)
+	}
+	text = strings.Replace(good, "    version: 1.2.0\n", "    version: 1.2.0\n    service: {}\n", 1)
+	if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), "service") {
+		t.Errorf("a plugin is no service, got %v", err)
+	}
+}

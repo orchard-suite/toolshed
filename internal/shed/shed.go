@@ -98,6 +98,19 @@ type Tool struct {
 	// Host is the host an MCP server must point at: a hosted server's
 	// host, or a local server's command name.
 	Host string `yaml:"host,omitempty" json:"host,omitempty"`
+	// Service makes a command line run for every person on the machine,
+	// with the estate's settings. Only a cli has one.
+	Service *Service `yaml:"service,omitempty" json:"service,omitempty"`
+}
+
+// Service is how a command line runs as each person's service. The tool
+// keeps a contract: it reads the machine's settings from
+// <system settings>/<name>/<name>.yaml, and `<name> install --all-users`
+// and `<name> uninstall --all-users`, run as an administrator, start and
+// stop it for every person.
+type Service struct {
+	// Settings are the estate's settings, written as that YAML file.
+	Settings map[string]any `yaml:"settings,omitempty" json:"settings,omitempty"`
 }
 
 // Pack is the tools one kind of machine holds, for the people its rings
@@ -243,6 +256,9 @@ func (s *Shed) check() Invalid {
 			add(p+".host", "is only for MCP servers")
 		case t.Kind != MCPServer && t.Version == "" && t.Digest == "":
 			add(p+".version", "a tool names its version, or a digest")
+		}
+		if t.Service != nil && t.Kind != CLI {
+			add(p+".service", "is only for command lines")
 		}
 		if t.Digest != "" && !strings.HasPrefix(t.Digest, "sha256:") {
 			add(p+".digest", "must be sha256:<hex>")

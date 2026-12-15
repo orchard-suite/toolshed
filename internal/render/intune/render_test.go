@@ -239,6 +239,9 @@ func TestScriptsParse(t *testing.T) {
 		if clash := caseClash(string(b)); clash != "" {
 			t.Errorf("%s: PowerShell names ignore case, so %s are one variable", p, clash)
 		}
+		if loose := positionalWrite.FindString(string(b)); loose != "" {
+			t.Errorf("%s: %q: PowerShell 7 writes the path into a file named for the value; name -Path and -Value", p, loose)
+		}
 	}
 	if len(ps) != 6 {
 		t.Fatalf("want three remediations of two scripts each, got %d", len(ps))

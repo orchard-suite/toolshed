@@ -55,6 +55,14 @@ one of everything.
   `digest` for a skill or an agent. A plugin names its `marketplace`; an
   MCP server names the `host` it must point at. A plugin, skill, agent, or
   MCP server belongs to `claude_code` unless it names a `harness`.
+- A `cli` may be a **service**: `service: {settings: {...}}`. An
+  installer writes the settings as `<name>/<name>.yaml` in the machine's
+  settings folder (`/Library/Application Support` on a Mac,
+  `%ProgramData%` on Windows), then runs `<name> install --all-users` as
+  an administrator, after an install or update or when the settings
+  change. When the pack drops the service or the tool, it runs `<name>
+  uninstall --all-users` and removes the settings. A tool that is a
+  service keeps that contract; Tender does.
 - A **pack** names its `targets`: `laptop` for a person's own machine,
   `host` for a headless agent host, `sandbox` for the sandbox base image.
   A sandbox pack's tools go into the image when it is built, never when a

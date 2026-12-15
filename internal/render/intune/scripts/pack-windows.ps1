@@ -11,6 +11,12 @@ $Bin = '__BIN__'
 $Tools = @(__TOOLS__)     # 'name=version'
 $Plugins = @(__PLUGINS__) # 'name@marketplace'
 $Skills = @(__SKILLS__)   # 'name=version'
+$Services = @(__SERVICES__) # 'name=its settings, base64'
+# A tool's mark holds its version, and ' service' once it runs for every
+# person: it reads %ProgramData%\<name>\<name>.yaml, and starts and stops
+# with `<name> install --all-users` and `<name> uninstall --all-users`.
+$ServiceSettings = @{}
+foreach ($s in $Services) { $n, $b = $s -split '=', 2; $ServiceSettings[$n] = $b }
 $Fix = $Mode -eq 'fix'
 $State = Join-Path $env:ProgramData "Toolshed\packs\$Pack"
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
@@ -34,23 +40,57 @@ foreach ($t in $Tools) {
   $wantTools[$name] = $true
   $exe = Join-Path $Bin "$name.exe"
   $mark = Join-Path $State $name
-  if ((Test-Path $exe) -and (Get-Content $mark -ErrorAction SilentlyContinue) -eq $version) { continue }
-  if (-not $Fix) { $script:Lacks += "$name $version"; continue }
-  $tmp = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
-  try {
-    $f = Get-Served $name $version "$name-windows-$Arch.exe" $tmp
-    Copy-Item -Force $f $exe
-    Set-Content -NoNewline $mark $version
-    Write-Output "toolshed: ${Pack}: $name $version installed"
-  } catch { $script:Lacks += "$name $version"; Write-Output "toolshed: ${Pack}: $name $version failed: $($_.Exception.Message)" }
-  finally { Remove-Item -Recurse -Force $tmp }
+  $have = "$(Get-Content -Raw $mark -ErrorAction SilentlyContinue)"
+  $fresh = $false
+  if (-not ((Test-Path $exe) -and ($have -replace ' service$', '') -eq $version)) {
+    if (-not $Fix) { $script:Lacks += "$name $version"; continue }
+    $tmp = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
+    try {
+      $f = Get-Served $name $version "$name-windows-$Arch.exe" $tmp
+      Copy-Item -Force $f $exe
+      $fresh = $true
+      Write-Output "toolshed: ${Pack}: $name $version installed"
+    } catch { $script:Lacks += "$name $version"; Write-Output "toolshed: ${Pack}: $name $version failed: $($_.Exception.Message)" }
+    finally { Remove-Item -Recurse -Force $tmp }
+    if (-not $fresh) { continue }
+  }
+  $svc = ''
+  $conf = Join-Path $env:ProgramData "$name\$name.yaml"
+  if ($ServiceSettings.ContainsKey($name)) {
+    $svc = ' service'
+    $body = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ServiceSettings[$name]))
+    $onDisk = "$(Get-Content -Raw $conf -ErrorAction SilentlyContinue)"
+    if ($fresh -or $have -ne "$version service" -or $onDisk -ne $body) {
+      if (-not $Fix) { $script:Lacks += "$name for every person"; continue }
+      New-Item -ItemType Directory -Force (Split-Path $conf) | Out-Null
+      [IO.File]::WriteAllText($conf, $body)
+      $started = $false
+      try { & $exe install --all-users | Out-Null; $started = $LASTEXITCODE -eq 0 } catch { $started = $false }
+      if ($started) { Write-Output "toolshed: ${Pack}: $name runs for every person" }
+      else { $script:Lacks += "$name for every person"; Write-Output "toolshed: ${Pack}: $name failed to start for every person"; $svc = '' }
+    }
+  } elseif ($have -like '* service') {
+    if (-not $Fix) { $script:Lacks += "stop $name"; continue }
+    try { & $exe uninstall --all-users | Out-Null } catch {}
+    Remove-Item -Force -ErrorAction SilentlyContinue $conf
+    Write-Output "toolshed: ${Pack}: $name no longer runs for every person"
+  }
+  if ($Fix) { Set-Content -NoNewline -Path $mark -Value "$version$svc" }
 }
 foreach ($m in Get-ChildItem -File $State -ErrorAction SilentlyContinue) {
   if ($wantTools.ContainsKey($m.Name)) { continue }
   if (-not $Fix) { $script:Lacks += "remove $($m.Name)"; continue }
+  $was = "$(Get-Content -Raw $m.FullName)"
   Remove-Item -Force $m.FullName
   $others = Get-ChildItem -File (Join-Path $env:ProgramData "Toolshed\packs\*\$($m.Name)") -ErrorAction SilentlyContinue
-  if (-not $others) { Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $Bin "$($m.Name).exe") }
+  if (-not $others) {
+    $gone = Join-Path $Bin "$($m.Name).exe"
+    if ($was -like '* service') {
+      try { & $gone uninstall --all-users | Out-Null } catch {}
+      Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $env:ProgramData "$($m.Name)\$($m.Name).yaml")
+    }
+    Remove-Item -Force -ErrorAction SilentlyContinue $gone
+  }
   Write-Output "toolshed: ${Pack}: $($m.Name) removed"
 }
 if ($Tools.Count -gt 0) {
@@ -109,7 +149,7 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
       Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $dir
       New-Item -ItemType Directory -Force $skillsDir | Out-Null
       Move-Item (Join-Path $tmp 'x') $dir
-      Set-Content -NoNewline $mark "pack=$Pack version=$version"
+      Set-Content -NoNewline -Path $mark -Value "pack=$Pack version=$version"
       Write-Output "toolshed: ${Pack}: skill $name $version installed"
     } catch { $script:Lacks += "skill $name $version"; Write-Output "toolshed: ${Pack}: skill $name failed: $($_.Exception.Message)" }
     finally { Remove-Item -Recurse -Force $tmp }

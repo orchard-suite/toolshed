@@ -47,6 +47,17 @@ tools:
     kind: skill
     source: github.com/acme/skills
     version: 1.0.0
+  # A command line that runs for every person, with the estate's
+  # settings: the suite's device agent, reporting to this Toolshed.
+  - name: tender
+    kind: cli
+    source: github.com/orchard-suite/tender
+    version: 0.0.13
+    service:
+      settings:
+        identity: {issuer: "CN=Example Devices Issuing CA"}
+        readers:
+          toolshed: {address: https://toolshed.example.com}
 
 # What each kind of machine holds. A pack names its targets: laptop for a
 # person's own machine, host for a headless agent host, sandbox for the
@@ -56,7 +67,7 @@ tools:
 packs:
   - name: workstation
     targets: [laptop]
-    tools: [claude, app/Claude, orders, catalog, deploy, recap]
+    tools: [claude, app/Claude, orders, catalog, deploy, recap, tender]
     # A ring's groups are the installer's: the Entra groups that hold its
     # laptops, for `toolshed intune`.
     rings:
