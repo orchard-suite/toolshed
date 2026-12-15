@@ -18,6 +18,7 @@ import (
 
 	"github.com/orchard-suite/toolshed/internal/api"
 	"github.com/orchard-suite/toolshed/internal/machines"
+	"github.com/orchard-suite/toolshed/internal/shed"
 	"github.com/orchard-suite/toolshed/reader"
 )
 
@@ -34,6 +35,8 @@ const MaxBody = 4 << 20
 // Options are what the routes need.
 type Options struct {
 	Store *machines.Store
+	// Sheds is the shed the ask names its command lines from.
+	Sheds machines.Sheds
 	// Every is how often a device is asked to report.
 	Every time.Duration
 	// Seen is told each report's outcome.
@@ -61,7 +64,7 @@ func Handler(o Options) http.Handler {
 		api.SetCaller(r.Context(), api.Caller{Kind: "device", Name: dev.ID})
 		switch r.Method {
 		case http.MethodGet:
-			api.JSON(w, http.StatusOK, map[string]any{"accept": true, "version": reader.Version, "every": every(o.Every)})
+			api.JSON(w, http.StatusOK, map[string]any{"accept": true, "version": reader.Version, "every": every(o.Every), "look": look(o.Sheds.Current())})
 		case http.MethodPost:
 			take(w, r, dev, o)
 		}
@@ -198,4 +201,17 @@ func every(d time.Duration) string {
 	default:
 		return fmt.Sprintf("%ds", d/time.Second)
 	}
+}
+
+// look is what the reader looks for beside what it always does: every
+// command line the shed admits, so a report holds each one a pack could
+// hand out.
+func look(s *shed.Shed) map[string][]string {
+	clis := []string{}
+	for _, t := range s.Tools {
+		if t.Kind == shed.CLI {
+			clis = append(clis, t.Name)
+		}
+	}
+	return map[string][]string{"clis": clis}
 }

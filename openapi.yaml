@@ -73,7 +73,7 @@ paths:
             operationId: getTenderV1ReadersToolshed
             responses:
                 "200":
-                    description: accept, version, and every
+                    description: 'accept, version, every, and look: the command lines to look for'
                 default:
                     content:
                         application/json:

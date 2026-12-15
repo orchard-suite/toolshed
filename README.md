@@ -18,7 +18,10 @@ machine really holds. Toolshed sets that against the estate's shed.
   skills and agents placed outside a plugin, and every MCP server each
   harness is wired to: Claude Code and Codex in full, and the MCP servers
   of Gemini CLI and Cursor. Tender posts it, signed
-  with the device's certificate, to `/tender/v1/readers/toolshed`.
+  with the device's certificate, to `/tender/v1/readers/toolshed`. The
+  ask's answer names every command line the shed admits (`look.clis`), so
+  the reader looks for each one with no list kept on the machine. A
+  skill Toolshed placed reports the version its installer recorded.
 - **Sets a machine against its packs.** Each row is `ok`, `behind`,
   `ahead`, `differs`, `missing`, `duplicate`, `wrong_source`,
   `not_in_pack`, or `unapproved`, worst first.
@@ -122,7 +125,7 @@ A machine reports once Tender holds the reader's address:
 readers:
   toolshed:
     address: https://toolshed.example.com
-    settings: { clis: [hedge, release-damnit] }   # more command lines to look for
+    settings: { clis: [hedge] }   # command lines to look for that the shed does not admit
 ```
 
 ## License

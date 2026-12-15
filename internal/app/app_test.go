@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -139,7 +140,7 @@ func TestAMachineReportsAndAnAdminReadsIt(t *testing.T) {
 	res := h.device("GET", "")
 	var ask map[string]any
 	json.NewDecoder(res.Body).Decode(&ask)
-	if res.StatusCode != 200 || ask["accept"] != true || ask["version"] != float64(1) || ask["every"] != "1h" {
+	if res.StatusCode != 200 || ask["accept"] != true || ask["version"] != float64(1) || ask["every"] != "1h" || fmt.Sprint(ask["look"]) != "map[clis:[claude]]" {
 		t.Fatalf("ask: %d %v", res.StatusCode, ask)
 	}
 	if res := h.device("POST", envelope(t, report(now))); res.StatusCode != 204 {
