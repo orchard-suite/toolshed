@@ -65,7 +65,8 @@ type Marketplace struct {
 type Skill struct {
 	Harness string `json:"harness"`
 	Name    string `json:"name"`
-	// Version is the version its front matter states, if any.
+	// Version is the version its front matter states, or the one
+	// Toolshed's installer recorded when it placed it; empty for neither.
 	Version string `json:"version,omitempty"`
 	// Digest is sha256:<hex> of its SKILL.md.
 	Digest string `json:"digest"`

@@ -10,7 +10,13 @@ import (
 	"strings"
 )
 
-// readSkills reads every <dir>/<name>/SKILL.md.
+// PlacedMark is the file Toolshed's installers leave in a skill's folder:
+// one line, pack=<pack> version=<version>.
+const PlacedMark = ".toolshed"
+
+// readSkills reads every <dir>/<name>/SKILL.md. A skill Toolshed placed
+// has the version its installer recorded, where its front matter states
+// none.
 func readSkills(harness, dir string) []Skill {
 	found, _ := filepath.Glob(filepath.Join(dir, "*", "SKILL.md"))
 	out := make([]Skill, 0, len(found))
@@ -24,9 +30,27 @@ func readSkills(harness, dir string) []Skill {
 		if name == "" {
 			name = filepath.Base(filepath.Dir(f))
 		}
-		out = append(out, Skill{Harness: harness, Name: name, Version: front["version"], Digest: digest(b)})
+		version := front["version"]
+		if version == "" {
+			version = placedVersion(filepath.Join(filepath.Dir(f), PlacedMark))
+		}
+		out = append(out, Skill{Harness: harness, Name: name, Version: version, Digest: digest(b)})
 	}
 	return out
+}
+
+// placedVersion is the version in a skill's PlacedMark, or empty.
+func placedVersion(mark string) string {
+	b, err := os.ReadFile(mark)
+	if err != nil {
+		return ""
+	}
+	for _, field := range strings.Fields(string(b)) {
+		if v, ok := strings.CutPrefix(field, "version="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 // readAgents reads every <dir>/<name>.md.

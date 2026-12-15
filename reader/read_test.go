@@ -76,6 +76,7 @@ args = ["-y", "docs", "`+secret+`"]
 TOKEN = "`+secret+`"
 `)
 	write(t, filepath.Join(home, ".codex", "skills", "triage", "SKILL.md"), "---\nname: triage\n---\n")
+	write(t, filepath.Join(home, ".codex", "skills", "triage", PlacedMark), "pack=Workstation version=0.0.2\n")
 	write(t, filepath.Join(home, ".gemini", "settings.json"), `{"theme": "x", "mcpServers": {
 		"orders": {"httpUrl": "https://orders.example.com/mcp", "headers": {"Authorization": "Bearer `+secret+`"}},
 		"catalog": {"url": "https://catalog.example.com/sse"},
@@ -167,8 +168,8 @@ func TestRead(t *testing.T) {
 	if s := r.Skills[1]; s.Name != "deploy" || s.Version != "1.2.0" {
 		t.Errorf("deploy %+v", s)
 	}
-	if s := r.Skills[2]; s.Harness != Codex || s.Name != "triage" {
-		t.Errorf("codex skill %+v", s)
+	if s := r.Skills[2]; s.Harness != Codex || s.Name != "triage" || s.Version != "0.0.2" {
+		t.Errorf("a skill Toolshed placed has the version its installer recorded: %+v", s)
 	}
 	if len(r.Agents) != 1 || r.Agents[0].Name != "reviewer" {
 		t.Errorf("agents %+v", r.Agents)
