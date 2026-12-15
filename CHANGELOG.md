@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.5](https://github.com/orchard-suite/toolshed/compare/v0.0.4...v0.0.5) (2026-12-15)
+
+### Features
+
+* **toolshed:** run a command line as a service ([e6e5983](https://github.com/orchard-suite/toolshed/commit/e6e5983c87ceeb26b11de94a6f451e838011ccce))
+
 ## [0.0.4](https://github.com/orchard-suite/toolshed/compare/v0.0.3...v0.0.4) (2026-12-15)
 
 ### Bug Fixes
