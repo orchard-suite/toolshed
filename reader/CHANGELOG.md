@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.2](https://github.com/orchard-suite/toolshed/compare/reader/v0.0.1...reader/v0.0.2) (2026-12-15)
+
+### Bug Fixes
+
+* **reader:** report a placed skill's version ([8e240c4](https://github.com/orchard-suite/toolshed/commit/8e240c4641453080702da11a99cee1a79aa8b487))
+
 ## [0.0.1](https://github.com/orchard-suite/toolshed/compare/reader/v0.0.0...reader/v0.0.1) (2026-12-14)
 
 ### Features

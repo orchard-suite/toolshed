@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.6](https://github.com/orchard-suite/toolshed/compare/v0.0.5...v0.0.6) (2026-12-15)
+
+### Bug Fixes
+
+* **toolshed:** name the shed's command lines ([487a14a](https://github.com/orchard-suite/toolshed/commit/487a14a9d447e7278b05742cb65f2caac1e4a120))
+
 ## [0.0.5](https://github.com/orchard-suite/toolshed/compare/v0.0.4...v0.0.5) (2026-12-15)
 
 ### Features
