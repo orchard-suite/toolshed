@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.10](https://github.com/orchard-suite/toolshed/compare/v0.0.9...v0.0.10) (2026-12-17)
+
+### Features
+
+* **toolshed:** hold group rings for their members ([70af1a4](https://github.com/orchard-suite/toolshed/commit/70af1a4e1292e9862dd777490c2d5b7e0bb46714))
+
 ## [0.0.9](https://github.com/orchard-suite/toolshed/compare/v0.0.8...v0.0.9) (2026-12-17)
 
 ### Features
