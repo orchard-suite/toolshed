@@ -112,7 +112,7 @@ func (a *App) Routes() []api.Route {
 	if a.Devices != nil {
 		h := a.Devices.Wrap(tender.Handler(tender.Options{Store: a.Store, Sheds: a.Machines.Sheds, Every: a.Settings.ReportEvery, Seen: a.Metrics.Report, Log: a.Log}))
 		routes = append(routes,
-			api.Route{Method: "GET", Path: tender.Path, Role: "device", Summary: "A device asks whether Toolshed takes its agent-tooling report, and how often", Answer: "accept, version, every, and look: the command lines to look for", Handler: h},
+			api.Route{Method: "GET", Path: tender.Path, Role: "device", Summary: "A device asks whether Toolshed takes its agent-tooling report, and how often", Answer: "accept, version (the newest the device lists in Tender-Versions, else 1), every, and look: the command lines and apps to look for", Handler: h},
 			api.Route{Method: "POST", Path: tender.Path, Role: "device", Summary: "A device posts its agent-tooling report, which replaces its last", Answer: "Kept", Handler: h},
 		)
 	}

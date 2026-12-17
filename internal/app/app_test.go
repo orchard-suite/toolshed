@@ -82,9 +82,12 @@ func start(t *testing.T) *harness {
 	return &harness{t: t, srv: srv, app: a, token: token, dev: ca.Issue(t, devicetest.Leaf{CN: "dev-1", Email: "a@example.com", DNS: []string{"laptop-1"}})}
 }
 
-func (h *harness) device(method, body string) *http.Response {
+func (h *harness) device(method, body string, header ...string) *http.Response {
 	h.t.Helper()
 	req, _ := http.NewRequest(method, h.srv.URL+tender.Path, strings.NewReader(body))
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
 	if err := devicetest.Sign(req, h.dev.Key, h.dev.Chain, h.srv.URL); err != nil {
 		h.t.Fatal(err)
 	}
@@ -113,7 +116,11 @@ func (h *harness) get(path string, v any) int {
 }
 
 func envelope(t *testing.T, rep reader.Report) string {
-	b, err := json.Marshal(map[string]any{"reader": "toolshed", "version": 1, "at": rep.ScannedAt, "report": rep})
+	version := 1
+	if rep.Host != "" {
+		version = 2
+	}
+	b, err := json.Marshal(map[string]any{"reader": "toolshed", "version": version, "at": rep.ScannedAt, "report": rep})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +147,13 @@ func TestAMachineReportsAndAnAdminReadsIt(t *testing.T) {
 	res := h.device("GET", "")
 	var ask map[string]any
 	json.NewDecoder(res.Body).Decode(&ask)
-	if res.StatusCode != 200 || ask["accept"] != true || ask["version"] != float64(1) || ask["every"] != "1h" || fmt.Sprint(ask["look"]) != "map[clis:[claude]]" {
+	if res.StatusCode != 200 || ask["accept"] != true || ask["version"] != float64(1) || ask["every"] != "1h" || fmt.Sprint(ask["look"]) != "map[clis:[claude] tools:[map[kind:cli name:claude]]]" {
 		t.Fatalf("ask: %d %v", res.StatusCode, ask)
+	}
+	res = h.device("GET", "", tender.VersionsHeader, "1, 2")
+	json.NewDecoder(res.Body).Decode(&ask)
+	if ask["version"] != float64(2) {
+		t.Errorf("a device that writes version 2 is asked for it: %v", ask)
 	}
 	if res := h.device("POST", envelope(t, report(now))); res.StatusCode != 204 {
 		b, _ := io.ReadAll(res.Body)
@@ -159,7 +171,7 @@ func TestAMachineReportsAndAnAdminReadsIt(t *testing.T) {
 	if res.StatusCode != 400 || body.Code != "invalid" || body.RequestID == "" {
 		t.Errorf("a field version 1 lacks is refused in the error body: %d %+v", res.StatusCode, body)
 	}
-	if res := h.device("POST", strings.Replace(envelope(t, report(now)), `"version":1`, `"version":2`, 1)); res.StatusCode != 409 {
+	if res := h.device("POST", strings.Replace(envelope(t, report(now)), `"version":1`, `"version":3`, 1)); res.StatusCode != 409 {
 		t.Errorf("another version: %d, want 409", res.StatusCode)
 	}
 
@@ -205,6 +217,22 @@ func TestAMachineReportsAndAnAdminReadsIt(t *testing.T) {
 	}
 	if code := h.get("/v1/installs?kind=gadget&name=x", nil); code != 400 {
 		t.Errorf("a bad kind: %d", code)
+	}
+
+	// A version 2 report names the machine by its host name, and keeps
+	// its device id.
+	named := report(now.Add(time.Minute))
+	named.Host = "acme-pc-7"
+	if res := h.device("POST", envelope(t, named)); res.StatusCode != 204 {
+		b, _ := io.ReadAll(res.Body)
+		t.Fatalf("a version 2 post: %d %s", res.StatusCode, b)
+	}
+	if code := h.get("/v1/machines", &list); code != 200 || len(list.Items) != 1 || list.Items[0].ID != "dev-1" || list.Items[0].Name != "acme-pc-7" {
+		t.Errorf("a machine is shown by its host name: %d %+v", code, list.Items)
+	}
+	hostInOne := strings.Replace(envelope(t, named), `"version":2`, `"version":1`, 1)
+	if res := h.device("POST", hostInOne); res.StatusCode != 400 {
+		t.Errorf("a version 1 report with a host is refused: %d", res.StatusCode)
 	}
 
 	h.token = ""

@@ -8,10 +8,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/orchard-suite/platformkit/v3/device"
@@ -31,6 +35,11 @@ const MaxString = reader.MaxString
 
 // MaxBody is the largest report Toolshed takes.
 const MaxBody = 4 << 20
+
+// VersionsHeader is the header a device's ask lists the report versions
+// it can write in, as numbers with commas between. An ask without it is
+// from a Tender that writes only version 1.
+const VersionsHeader = "Tender-Versions"
 
 // Options are what the routes need.
 type Options struct {
@@ -64,7 +73,7 @@ func Handler(o Options) http.Handler {
 		api.SetCaller(r.Context(), api.Caller{Kind: "device", Name: dev.ID})
 		switch r.Method {
 		case http.MethodGet:
-			api.JSON(w, http.StatusOK, map[string]any{"accept": true, "version": reader.Version, "every": every(o.Every), "look": look(o.Sheds.Current())})
+			api.JSON(w, http.StatusOK, map[string]any{"accept": true, "version": version(r.Header.Get(VersionsHeader)), "every": every(o.Every), "look": look(o.Sheds.Current())})
 		case http.MethodPost:
 			take(w, r, dev, o)
 		}
@@ -99,7 +108,7 @@ func take(w http.ResponseWriter, r *http.Request, dev device.Device, o Options) 
 		refuse(w, r, o, dev, http.StatusBadRequest, api.Invalid, "This address takes the toolshed reader's reports.", fmt.Errorf("reader %q", env.Reader))
 		return
 	}
-	if env.Version != reader.Version {
+	if !slices.Contains(reader.Versions, env.Version) {
 		o.Seen(ctx, "version")
 		o.Log.InfoContext(ctx, "report.refused", "component", "tender", "device", dev.ID, "reason", "version", "version", env.Version, "takes", reader.Version)
 		api.JSON(w, http.StatusConflict, map[string]any{"version": reader.Version})
@@ -109,16 +118,22 @@ func take(w http.ResponseWriter, r *http.Request, dev device.Device, o Options) 
 		refuse(w, r, o, dev, http.StatusBadRequest, api.Invalid, "The envelope has no time.", nil)
 		return
 	}
-	rep, err := Parse(env.Report)
+	rep, err := Parse(env.Version, env.Report)
 	if err != nil {
-		refuse(w, r, o, dev, http.StatusBadRequest, api.Invalid, "The report is not version 1 of the toolshed reader's.", err)
+		refuse(w, r, o, dev, http.StatusBadRequest, api.Invalid, fmt.Sprintf("The report is not version %d of the toolshed reader's.", env.Version), err)
 		return
 	}
 	if rep.ScannedAt.IsZero() {
 		rep.ScannedAt = env.At
 	}
+	// A machine goes by the host name it reports, else by the name its
+	// certificate gives it.
+	name := rep.Host
+	if name == "" {
+		name = dev.Name
+	}
 	m := machines.Machine{
-		ID: dev.ID, Name: dev.Name, Person: dev.Person, Serial: dev.Serial, Fingerprint: dev.Fingerprint,
+		ID: dev.ID, Name: name, Person: dev.Person, Serial: dev.Serial, Fingerprint: dev.Fingerprint,
 		CertNotAfter: dev.NotAfter.UTC(), ScannedAt: rep.ScannedAt.UTC(), ReceivedAt: o.Now().UTC(), Report: rep,
 	}
 	m.Report.ScannedAt = m.ScannedAt
@@ -141,14 +156,17 @@ func take(w http.ResponseWriter, r *http.Request, dev device.Device, o Options) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Parse reads a report, refusing a field version 1 lacks, a list longer
-// than the reader's cap, or a string longer than MaxString.
-func Parse(raw json.RawMessage) (reader.Report, error) {
+// Parse reads a report of version, refusing a field that version lacks,
+// a list longer than the reader's cap, or a string longer than MaxString.
+func Parse(version int, raw json.RawMessage) (reader.Report, error) {
 	var rep reader.Report
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&rep); err != nil {
 		return reader.Report{}, err
+	}
+	if version < 2 && rep.Host != "" {
+		return reader.Report{}, errors.New(`json: unknown field "host" in version 1`)
 	}
 	for name, n := range map[string]int{"apps": len(rep.Apps), "plugins": len(rep.Plugins), "marketplaces": len(rep.Marketplaces), "skills": len(rep.Skills), "agents": len(rep.Agents), "mcpServers": len(rep.MCPServers)} {
 		if n > reader.MaxItems {
@@ -203,15 +221,46 @@ func every(d time.Duration) string {
 	}
 }
 
-// look is what the reader looks for beside what it always does: every
-// command line the shed admits, so a report holds each one a pack could
-// hand out.
-func look(s *shed.Shed) map[string][]string {
-	clis := []string{}
-	for _, t := range s.Tools {
-		if t.Kind == shed.CLI {
-			clis = append(clis, t.Name)
+// version is the newest report version both Toolshed and the device
+// write, from the versions the device's ask lists. A device that lists
+// none writes version 1; one that shares none is answered Toolshed's
+// newest, which it says it cannot write.
+func version(header string) int {
+	if strings.TrimSpace(header) == "" {
+		return 1
+	}
+	best := 0
+	for _, f := range strings.Split(header, ",") {
+		v, err := strconv.Atoi(strings.TrimSpace(f))
+		if err == nil && v > best && slices.Contains(reader.Versions, v) {
+			best = v
 		}
 	}
-	return map[string][]string{"clis": clis}
+	if best == 0 {
+		return reader.Version
+	}
+	return best
+}
+
+// Look is what the reader looks for beside the tools it knows: every
+// command line and desktop app the shed admits, so a report holds each
+// one a pack could hand out.
+type Look struct {
+	// CLIs names the command lines, for a reader that takes no Tools.
+	CLIs  []string      `json:"clis"`
+	Tools []reader.Tool `json:"tools"`
+}
+
+func look(s *shed.Shed) Look {
+	l := Look{CLIs: []string{}, Tools: []reader.Tool{}}
+	for _, t := range s.Tools {
+		switch t.Kind {
+		case shed.CLI:
+			l.CLIs = append(l.CLIs, t.Name)
+			l.Tools = append(l.Tools, reader.Tool{Name: t.Name, Kind: reader.KindCLI, Aliases: t.Aliases})
+		case shed.App:
+			l.Tools = append(l.Tools, reader.Tool{Name: t.Name, Kind: reader.KindDesktop, Aliases: t.Aliases})
+		}
+	}
+	return l
 }
