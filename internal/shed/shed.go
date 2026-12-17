@@ -104,6 +104,11 @@ type Tool struct {
 	// Service makes a command line run for every person on the machine,
 	// with the estate's settings. Only a cli has one.
 	Service *Service `yaml:"service,omitempty" json:"service,omitempty"`
+	// Aliases are other names a cli or an app is installed under, which
+	// Tender's reader finds it by: more commands for a cli; for an app,
+	// the names of its bundle, its entry among Windows' installed
+	// programs, or its MSIX package.
+	Aliases []string `yaml:"aliases,omitempty" json:"aliases,omitempty"`
 }
 
 // Service is how a command line runs as each person's service. The tool
@@ -275,6 +280,9 @@ func (s *Shed) check() Invalid {
 		}
 		if t.Service != nil && t.Kind != CLI {
 			add(p+".service", "is only for command lines")
+		}
+		if len(t.Aliases) > 0 && t.Kind != CLI && t.Kind != App {
+			add(p+".aliases", "is only for command lines and apps")
 		}
 		if t.Digest != "" && !strings.HasPrefix(t.Digest, "sha256:") {
 			add(p+".digest", "must be sha256:<hex>")

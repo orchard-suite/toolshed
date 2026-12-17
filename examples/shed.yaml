@@ -24,6 +24,7 @@ tools:
     kind: app
     source: https://claude.ai/download
     version: 1.5.0
+    aliases: [Claude Desktop]   # other names its install goes by
   - name: orders
     kind: plugin
     marketplace: acme

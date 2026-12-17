@@ -43,7 +43,10 @@ attempt() {
 
 if [ ${#PLUGINS[@]} -gt 0 ]; then
   if ! command -v claude >/dev/null 2>&1; then
-    echo "toolshed: $PACK: plugins wait: Claude Code is not installed"
+    # Without Claude Code the plugins cannot be installed, and the Mac
+    # does not hold the pack.
+    echo "toolshed: $PACK: Claude Code is not installed; plugins wait for it: ${PLUGINS[*]}"
+    status=1
   else
     installed="$HOME/.claude/plugins/installed_plugins.json"
     updated=0

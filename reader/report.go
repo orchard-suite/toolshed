@@ -2,11 +2,13 @@ package reader
 
 import "time"
 
-// Report is what Read found, report version 1.
+// Report is what Read found. Version 1 has every field but Host.
 type Report struct {
 	ScannedAt time.Time `json:"scannedAt"`
 	// OS is the operating system: darwin, linux, or windows.
-	OS           string        `json:"os"`
+	OS string `json:"os"`
+	// Host is the machine's host name, from version 2.
+	Host         string        `json:"host,omitempty"`
 	Apps         []App         `json:"apps"`
 	Plugins      []Plugin      `json:"plugins"`
 	Marketplaces []Marketplace `json:"marketplaces"`
@@ -26,15 +28,17 @@ const (
 // Harnesses is every harness a report names.
 var Harnesses = []string{ClaudeCode, Codex, Gemini, Cursor}
 
-// App is one copy of an agent app or command line. Two copies of one
-// app are two entries with the same name.
+// App is one copy of an AI agent or assistant app or command line. Two
+// copies of one app are two entries with the same name.
 type App struct {
 	Name string `json:"name"`
 	// Kind is cli or desktop.
 	Kind    string `json:"kind"`
 	Version string `json:"version"`
-	// Via says how the copy was installed: homebrew, npm, native, app,
-	// or path when nothing tells.
+	// Via says how the copy was installed. A command line: homebrew, npm,
+	// native, app, winget, or path when nothing tells. A desktop app: app
+	// for a macOS bundle; on Windows, installer for every person,
+	// user-installer for one, or msix for a Store or MSIX package.
 	Via string `json:"via"`
 }
 

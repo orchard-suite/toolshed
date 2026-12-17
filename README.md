@@ -13,15 +13,23 @@ machine really holds. Toolshed sets that against the estate's shed.
 ## What it does today
 
 - **Takes each machine's report.** Tender's agent-tooling reader, in
-  `reader/`, reads every agent app and command line (each copy, and how it
-  was installed), every plugin and the marketplace it came from, the
-  skills and agents placed outside a plugin, and every MCP server each
-  harness is wired to: Claude Code and Codex in full, and the MCP servers
-  of Gemini CLI and Cursor. Tender posts it, signed
-  with the device's certificate, to `/tender/v1/readers/toolshed`. The
-  ask's answer names every command line the shed admits (`look.clis`), so
-  the reader looks for each one with no list kept on the machine. A
-  skill Toolshed placed reports the version its installer recorded.
+  `reader/`, reads the machine's host name, every AI agent or assistant
+  app and command line it knows (each copy, its version, and how it was
+  installed), every plugin and the marketplace it came from, the skills
+  and agents placed outside a plugin, and every MCP server each harness
+  is wired to: Claude Code and Codex in full, and the MCP servers of
+  Gemini CLI and Cursor. It finds a desktop app where the operating
+  system records it: a bundle in `/Applications` or `~/Applications` on a
+  Mac; on Windows, the installed programs (for every person in both
+  registry views, and for the person) and the person's MSIX and Store
+  packages. Tender posts the report, signed with the device's
+  certificate, to `/tender/v1/readers/toolshed`. The ask's answer names
+  every command line and app the shed admits (`look.tools`, with
+  `look.clis` for an older reader), so an estate adds a tool to look for
+  with no release. Anything found that the shed does not admit is
+  `unapproved`. A machine shows by the host name it reports, and keeps
+  its device id. A skill Toolshed placed reports the version its
+  installer recorded.
 - **Sets a machine against its packs.** Each row is `ok`, `behind`,
   `ahead`, `differs`, `missing`, `duplicate`, `wrong_source`,
   `not_in_pack`, or `unapproved`, worst first.
@@ -45,7 +53,9 @@ machine really holds. Toolshed sets that against the estate's shed.
   command line: the script adds the plugin's marketplace when they do not
   have it, and updates Claude Code once when it is too old to read the
   marketplace or its cached copy lacks the plugin. A laptop
-  with no Claude Code command line waits and is not counted as lacking.
+  with no Claude Code command line lacks it: detection says Claude Code
+  is not installed and its plugins wait for it, and the laptop is not
+  counted as holding the pack.
   A failure carries Claude Code's own words into Intune: the Windows
   remediation's errors and the next detection's `lacks` line.
 
@@ -65,7 +75,11 @@ one of everything.
   `mcp_server`, `cli`, `app`, `image`), a `source`, and a `version`, or a
   `digest` for a skill or an agent. A plugin names its `marketplace`; an
   MCP server names the `host` it must point at. A plugin, skill, agent, or
-  MCP server belongs to `claude_code` unless it names a `harness`.
+  MCP server belongs to `claude_code` unless it names a `harness`. A `cli`
+  or an `app` may list `aliases`: the other names it is installed under,
+  which Tender's reader finds it by (more commands for a `cli`; for an
+  `app`, its bundle's, its installed program's, or its MSIX package's
+  name).
 - A `cli` may be a **service**: `service: {settings: {...}}`. An
   installer writes the settings as `<name>/<name>.yaml` in the machine's
   settings folder (`/Library/Application Support` on a Mac,

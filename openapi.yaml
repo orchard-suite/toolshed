@@ -73,7 +73,7 @@ paths:
             operationId: getTenderV1ReadersToolshed
             responses:
                 "200":
-                    description: 'accept, version, every, and look: the command lines to look for'
+                    description: 'accept, version (the newest the device lists in Tender-Versions, else 1), every, and look: the command lines and apps to look for'
                 default:
                     content:
                         application/json:

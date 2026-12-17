@@ -98,6 +98,21 @@ func TestAgentPlugins(t *testing.T) {
 		return string(out), err
 	}
 
+	// The script also searches the machine's own folders; this Mac may
+	// hold a Claude Code there, so this case searches the person's alone.
+	b, _ := os.ReadFile(path)
+	bare := filepath.Join(t.TempDir(), "bare.sh")
+	own := strings.Replace(string(b), `export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"`, `export PATH="$HOME/.local/bin:$PATH"`, 1)
+	if own == string(b) {
+		t.Fatal("the script no longer sets its search folders as this test expects")
+	}
+	os.WriteFile(bare, []byte(own), 0o755)
+	cmd := exec.Command(macBash(), bare)
+	cmd.Env = append(os.Environ(), "HOME="+p.home, "PATH=/usr/bin:/bin")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "Claude Code is not installed; plugins wait for it: catalog@acme") {
+		t.Errorf("a Mac without Claude Code fails and says its plugins wait for it: %v %s", err, out)
+	}
+
 	p.install(t, "claude")
 	p.set()
 	if out, err := sh(); err != nil || !strings.Contains(out, "plugin catalog@acme installed") || !strings.Contains(p.calls(), addAcme) {
@@ -172,8 +187,9 @@ func TestPluginsWindows(t *testing.T) {
 	fix := func() (string, error) { return ps("remediationScriptContent") }
 
 	for _, run := range []func() (string, error){detect, fix} {
-		if out, err := run(); err != nil || !strings.Contains(out, "plugins wait: Claude Code is not installed") {
-			t.Errorf("no Claude Code waits and is not lacking: %v %s", err, out)
+		out, err := run()
+		if err == nil || strings.Contains(out, "current") || !strings.Contains(out, "Claude Code is not installed; plugins wait for it: catalog@acme") || !strings.Contains(out, "lacks Claude Code (not installed; plugins wait for it: catalog@acme)") {
+			t.Errorf("a machine without Claude Code lacks its plugins and says why: %v %s", err, out)
 		}
 	}
 

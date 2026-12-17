@@ -193,3 +193,18 @@ func TestServiceIsForCommandLines(t *testing.T) {
 		t.Errorf("a plugin is no service, got %v", err)
 	}
 }
+
+func TestAliasesAreForCommandLinesAndApps(t *testing.T) {
+	text := strings.Replace(good, "    version: 2.1.0\n", "    version: 2.1.0\n    aliases: [claude-code]\n", 1)
+	s, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Tool("claude"); len(c.Aliases) != 1 || c.Aliases[0] != "claude-code" {
+		t.Errorf("a command line keeps its aliases, got %+v", c.Aliases)
+	}
+	text = strings.Replace(good, "    version: 1.2.0\n", "    version: 1.2.0\n    aliases: [other]\n", 1)
+	if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), "aliases") {
+		t.Errorf("a plugin has no aliases, got %v", err)
+	}
+}

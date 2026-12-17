@@ -7,41 +7,40 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
 	"strings"
 	"time"
 )
 
-// readCLIs finds every copy of each agent command line, and of each one
-// the settings name, across the search folders. Copies that resolve to
+// readCLIs finds every copy of each command line it looks for, under
+// any of its commands, across the search folders. Copies that resolve to
 // the same file are one copy.
-func readCLIs(ctx context.Context, c Config) []App {
-	names := append(append([]string{}, AgentCLIs...), c.CLIs...)
+func readCLIs(ctx context.Context, c Config, tools []Tool) []App {
 	seen := map[string]bool{}
 	var out []App
-	for _, name := range names {
-		if seen["name:"+name] {
+	for _, t := range tools {
+		if t.Kind != KindCLI {
 			continue
 		}
-		seen["name:"+name] = true
-		for _, dir := range c.Path {
-			if dir == "" {
-				continue
-			}
-			for _, file := range candidates(dir, name) {
-				info, err := os.Stat(file)
-				if err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
+		for _, command := range append([]string{t.Name}, t.Aliases...) {
+			for _, dir := range c.Path {
+				if dir == "" {
 					continue
 				}
-				real, err := filepath.EvalSymlinks(file)
-				if err != nil {
-					real = file
+				for _, file := range candidates(dir, command) {
+					info, err := os.Stat(file)
+					if err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
+						continue
+					}
+					real, err := filepath.EvalSymlinks(file)
+					if err != nil {
+						real = file
+					}
+					if seen[real] {
+						continue
+					}
+					seen[real] = true
+					out = append(out, App{Name: t.Name, Kind: KindCLI, Version: c.Version(ctx, file), Via: via(real)})
 				}
-				if seen[real] {
-					continue
-				}
-				seen[real] = true
-				out = append(out, App{Name: name, Kind: "cli", Version: c.Version(ctx, file), Via: via(real)})
 			}
 		}
 	}
@@ -67,6 +66,8 @@ func via(real string) string {
 		return "native"
 	case strings.Contains(p, ".app/"):
 		return "app"
+	case strings.Contains(p, "/microsoft/winget/"):
+		return "winget"
 	}
 	return "path"
 }
@@ -84,48 +85,84 @@ func askVersion(ctx context.Context, path string) string {
 	return versionPattern.FindString(string(out))
 }
 
-// desktopApps are the agent desktop apps a report looks for, by the name
-// their bundle or folder carries.
-var desktopApps = []string{"Claude", "ChatGPT", "Codex", "T3 Code", "Cursor", "Windsurf"}
+// Program is one install the operating system records: a macOS bundle,
+// an entry among Windows' installed programs, or an MSIX package.
+type Program struct {
+	// Name is the name it shows: a bundle's name without .app, or an
+	// installed program's display name.
+	Name string
+	// Package is an MSIX package's name, such as Microsoft.Copilot.
+	Package string
+	Version string
+	// Via is how it was installed: app, installer, user-installer, or
+	// msix.
+	Via string
+}
 
-// readDesktop finds the agent desktop apps in the applications folders:
-// macOS bundles by their Info.plist, and on Windows the per-user installs
-// that keep a version in a folder or a package file.
-func readDesktop(c Config) []App {
-	var out []App
+// readDesktop finds the desktop apps it looks for among the bundles in
+// the applications folders and the programs the operating system
+// records.
+func readDesktop(c Config, tools []Tool) []App {
+	var programs []Program
 	for _, dir := range c.Applications {
 		bundles, _ := filepath.Glob(filepath.Join(dir, "*.app"))
 		for _, bundle := range bundles {
-			name := desktopName(strings.TrimSuffix(filepath.Base(bundle), ".app"))
-			if name == "" {
+			if v, ok := bundleVersion(bundle); ok {
+				programs = append(programs, Program{Name: strings.TrimSuffix(filepath.Base(bundle), ".app"), Version: v, Via: "app"})
+			}
+		}
+	}
+	programs = append(programs, c.Programs()...)
+	seen := map[App]bool{}
+	var out []App
+	for _, p := range programs {
+		for _, t := range tools {
+			if t.Kind != KindDesktop || !isProgram(t, p) {
 				continue
 			}
-			if v, ok := bundleVersion(bundle); ok {
-				out = append(out, App{Name: name, Kind: "desktop", Version: v, Via: "app"})
+			a := App{Name: t.Name, Kind: KindDesktop, Version: p.Version, Via: p.Via}
+			if !seen[a] {
+				seen[a] = true
+				out = append(out, a)
 			}
-		}
-		if v, ok := squirrelVersion(filepath.Join(dir, "AnthropicClaude")); ok {
-			out = append(out, App{Name: "Claude", Kind: "desktop", Version: v, Via: "app"})
-		}
-		var pkg struct {
-			Version string `json:"version"`
-		}
-		if readJSON(filepath.Join(dir, "cursor", "resources", "app", "package.json"), &pkg) {
-			out = append(out, App{Name: "Cursor", Kind: "desktop", Version: pkg.Version, Via: "app"})
+			break
 		}
 	}
 	return out
 }
 
-// desktopName is the agent app a bundle is, by its name or its name and
-// a channel in brackets ("T3 Code (Nightly)"), or empty.
-func desktopName(bundle string) string {
-	for _, name := range desktopApps {
-		if bundle == name || strings.HasPrefix(bundle, name+" (") {
-			return name
+// isProgram says whether a program is a copy of a desktop tool: its
+// name, bare of a channel or a version, is one of the tool's names, or
+// its package is named for one.
+func isProgram(t Tool, p Program) bool {
+	name := strings.ToLower(bareName(p.Name))
+	pkg := strings.ToLower(p.Package)
+	for _, n := range append([]string{t.Name}, t.Aliases...) {
+		n = strings.ToLower(n)
+		if name != "" && name == n {
+			return true
+		}
+		compact := strings.ReplaceAll(n, " ", "")
+		if pkg != "" && (pkg == n || pkg == compact || strings.HasSuffix(pkg, "."+compact)) {
+			return true
 		}
 	}
-	return ""
+	return false
+}
+
+var nameTail = regexp.MustCompile(`(?i)\s*(\([^()]*\)|v?\d+(\.\d+)+\S*|version)\s*$`)
+
+// bareName is a program's name without the channel, scope, architecture,
+// or version installers put after it: "T3 Code (Nightly)" is T3 Code,
+// "Ollama version 0.5.7" is Ollama.
+func bareName(name string) string {
+	for {
+		cut := nameTail.ReplaceAllString(name, "")
+		if cut == name || cut == "" {
+			return strings.TrimSpace(name)
+		}
+		name = cut
+	}
 }
 
 var plistVersion = regexp.MustCompile(`<key>CFBundleShortVersionString</key>\s*<string>([^<]*)</string>`)
@@ -146,15 +183,4 @@ func bundleVersion(bundle string) (string, bool) {
 		return "", true
 	}
 	return strings.TrimSpace(string(out)), true
-}
-
-// squirrelVersion reads the newest app-<version> folder of a Squirrel
-// install on Windows.
-func squirrelVersion(dir string) (string, bool) {
-	found, _ := filepath.Glob(filepath.Join(dir, "app-*"))
-	if len(found) == 0 {
-		return "", false
-	}
-	sort.Strings(found)
-	return strings.TrimPrefix(filepath.Base(found[len(found)-1]), "app-"), true
 }

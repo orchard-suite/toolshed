@@ -8,7 +8,7 @@
 //
 // It only reads. It needs nothing beyond the standard library, and it
 // runs a command line only to ask its version. A report holds names,
-// versions, digests, and hosts. Never a path, a command's arguments, an
+// versions, digests, hosts, and the machine's host name. Never a path, a command's arguments, an
 // environment value, a header, a URL's path or query, or a file's
 // contents.
 package reader
@@ -17,8 +17,12 @@ package reader
 // member serves it under.
 const Name = "toolshed"
 
-// Version is the report version Read writes.
-const Version = 1
+// Version is the newest report version Read writes. Version 2 adds the
+// machine's host name to version 1.
+const Version = 2
+
+// Versions are the report versions Read writes.
+var Versions = []int{1, 2}
 
 // MaxItems caps each list in a report, so one machine cannot send an
 // unbounded report.
