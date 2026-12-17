@@ -18,6 +18,9 @@ type Settings struct {
 	LogLevel     string
 	DatabaseURL  string
 	DatabaseAuth string
+	// Directory is where rings' groups are read: empty for none, or
+	// entra, as the pod's workload identity.
+	Directory    string
 	ShedFile     string
 	Tokens       string
 	DeviceCAFile string
@@ -47,6 +50,7 @@ func Load(getenv func(string) string) (Settings, error) {
 		LogLevel:     getenv("LOG_LEVEL"),
 		DatabaseURL:  secret("DATABASE_URL"),
 		DatabaseAuth: getenv("DATABASE_AUTH"),
+		Directory:    getenv("TOOLSHED_DIRECTORY"),
 		ShedFile:     getenv("TOOLSHED_SHED_FILE"),
 		Tokens:       secret("TOOLSHED_TOKENS"),
 		DeviceCAFile: getenv("DEVICE_CA_FILE"),
@@ -65,6 +69,11 @@ func Load(getenv func(string) string) (Settings, error) {
 	case "", "password", "azure":
 	default:
 		errs = append(errs, fmt.Errorf("DATABASE_AUTH %q: want password or azure", s.DatabaseAuth))
+	}
+	switch s.Directory {
+	case "", "entra":
+	default:
+		errs = append(errs, fmt.Errorf("TOOLSHED_DIRECTORY %q: want entra, or leave it unset", s.Directory))
 	}
 	if s.PublicURL != "" {
 		if u, err := url.Parse(s.PublicURL); err != nil || u.Scheme == "" || u.Host == "" || (u.Path != "" && u.Path != "/") {

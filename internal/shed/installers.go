@@ -113,11 +113,6 @@ func (s *Shed) checkInstallers() Invalid {
 			if len(r.Groups) == 0 {
 				add(fmt.Sprintf("packs[%d].rings[%d].groups", i, j), "is required: the Intune groups that hold the ring's laptops")
 			}
-			for k, g := range r.Groups {
-				if !guid.MatchString(g) {
-					add(fmt.Sprintf("packs[%d].rings[%d].groups[%d]", i, j, k), "must be a group id")
-				}
-			}
 		}
 	}
 	return out

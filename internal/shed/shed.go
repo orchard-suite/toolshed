@@ -147,8 +147,8 @@ type Ring struct {
 	Name string `yaml:"name" json:"name"`
 	// People are email addresses, or *@<domain> for everyone there.
 	People []string `yaml:"people,omitempty" json:"people,omitempty"`
-	// Groups are the installer's group ids that hold the ring's
-	// machines, for a renderer.
+	// Groups are directory group ids. A laptop renderer assigns the ring
+	// to them; a session or sandbox holds the ring for their members.
 	Groups []string `yaml:"groups,omitempty" json:"groups,omitempty"`
 }
 
@@ -318,6 +318,11 @@ func (s *Shed) check() Invalid {
 					add(fmt.Sprintf("%s.people[%d]", rp, k), "must be an email address or *@<domain>")
 				}
 			}
+			for k, g := range r.Groups {
+				if !guid.MatchString(g) {
+					add(fmt.Sprintf("%s.groups[%d]", rp, k), "must be a group id")
+				}
+			}
 		}
 	}
 	return out
@@ -351,16 +356,36 @@ func (s *Shed) Tool(ref string) (Tool, error) {
 	return Tool{}, errors.New("names " + ref + ", which two kinds share: write it as kind/name")
 }
 
+// Groups is every group id the rings of target's packs name, once each.
+func (s *Shed) Groups(target string) []string {
+	var out []string
+	for _, pk := range s.Packs {
+		if !slices.Contains(pk.Targets, target) {
+			continue
+		}
+		for _, r := range pk.Rings {
+			for _, g := range r.Groups {
+				if g = strings.ToLower(g); !slices.Contains(out, g) {
+					out = append(out, g)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // For is each pack a machine of target holds for person, with the first
-// ring that names them.
-func (s *Shed) For(target, person string) []Assigned {
+// ring that names them. member is the group ids, lower case, that person
+// is in; nil means membership was not read (a laptop's installer assigns
+// by group), so a ring that names only groups counts every person.
+func (s *Shed) For(target, person string, member map[string]bool) []Assigned {
 	var out []Assigned
 	for _, pk := range s.Packs {
 		if !slices.Contains(pk.Targets, target) {
 			continue
 		}
 		for _, r := range pk.Rings {
-			if r.includes(person) {
+			if r.includes(person, member) {
 				out = append(out, Assigned{Pack: pk.Name, Ring: r.Name})
 				break
 			}
@@ -375,9 +400,14 @@ type Assigned struct {
 	Ring string `json:"ring"`
 }
 
-func (r Ring) includes(person string) bool {
-	if len(r.People) == 0 {
+func (r Ring) includes(person string, member map[string]bool) bool {
+	if len(r.People) == 0 && (len(r.Groups) == 0 || member == nil) {
 		return true
+	}
+	for _, g := range r.Groups {
+		if member[strings.ToLower(g)] {
+			return true
+		}
 	}
 	person = strings.ToLower(person)
 	for _, who := range r.People {
@@ -454,10 +484,11 @@ type Holding struct {
 }
 
 // Holds is every pack a machine of target holds for person, each with
-// its tools and shelf tools: what a session loads as it starts.
-func (s *Shed) Holds(target, person string) []Holding {
+// its tools and shelf tools: what a session loads as it starts. member is
+// as For takes it.
+func (s *Shed) Holds(target, person string, member map[string]bool) []Holding {
 	out := []Holding{}
-	for _, a := range s.For(target, person) {
+	for _, a := range s.For(target, person, member) {
 		pk, _ := s.Pack(a.Pack)
 		h := Holding{Assigned: a, Person: pk.Person, Tools: []Tool{}, Shelf: []ShelfTool{}}
 		for _, ref := range pk.Tools {

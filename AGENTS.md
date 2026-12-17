@@ -24,7 +24,8 @@ in the estate's Vantage hub) from its first commit.
 | `internal/tender` | Tender's ask and post, behind platformkit's device door. |
 | `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
 | `internal/render/intune` | The Intune renderer (ORC-0078): the objects a shed's laptop packs need, the scripts they carry (`scripts/`), and apply over Microsoft Graph. |
-| `internal/azure` | Signing in to the database as the pod's workload identity. |
+| `internal/azure` | Signing in as the pod's workload identity. |
+| `internal/ports/entra` | The directory port: which of a ring's groups a person is in, from Entra over Graph. |
 | `migrations` | Numbered SQL, forward only. A shipped file is never edited. |
 | `reader` | Tender's agent-tooling reader, a module of its own. |
 

@@ -71,7 +71,7 @@ type Result struct {
 // Machine sets a report from a machine of target, held by person,
 // against the shed.
 func Machine(rep reader.Report, s *shed.Shed, target, person string) Result {
-	res := Result{Packs: s.For(target, person), Rows: []Row{}, Counts: map[Status]int{}}
+	res := Result{Packs: s.For(target, person, nil), Rows: []Row{}, Counts: map[Status]int{}}
 	if res.Packs == nil {
 		res.Packs = []shed.Assigned{}
 	}

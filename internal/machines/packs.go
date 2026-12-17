@@ -1,6 +1,8 @@
 package machines
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,18 +20,43 @@ type PersonPacks struct {
 	Packs      []shed.Holding `json:"packs"`
 }
 
+// AskError is a question PacksFor cannot answer as asked.
+type AskError string
+
+func (e AskError) Error() string { return string(e) }
+
 // PacksFor answers which packs person holds on target, session when
-// target is empty.
-func (m *Machines) PacksFor(person, target string) (PersonPacks, error) {
+// target is empty. A ring that names groups holds a session or a
+// sandbox for its members only, so the shed's groups are read from the
+// directory; with no directory to read, such a question is refused
+// rather than answered for everyone.
+func (m *Machines) PacksFor(ctx context.Context, person, target string) (PersonPacks, error) {
 	if target == "" {
 		target = shed.Session
 	}
 	if !strings.Contains(person, "@") {
-		return PersonPacks{}, fmt.Errorf("person is an email address")
+		return PersonPacks{}, AskError("person is an email address")
 	}
 	if !slices.Contains(shed.Targets, target) {
-		return PersonPacks{}, fmt.Errorf("target is one of %s", strings.Join(shed.Targets, ", "))
+		return PersonPacks{}, AskError("target is one of " + strings.Join(shed.Targets, ", "))
 	}
 	s := m.Sheds.Current()
-	return PersonPacks{Person: person, Target: target, ShedDigest: s.Digest, Packs: s.Holds(target, person)}, nil
+	var member map[string]bool
+	if groups := s.Groups(target); len(groups) > 0 {
+		if m.Members == nil {
+			if target != shed.Laptop {
+				return PersonPacks{}, errors.New("the shed's rings name groups, and this Toolshed reads no directory: set TOOLSHED_DIRECTORY")
+			}
+		} else {
+			in, err := m.Members(ctx, person, groups)
+			if err != nil {
+				return PersonPacks{}, fmt.Errorf("read the person's groups: %w", err)
+			}
+			member = map[string]bool{}
+			for _, g := range in {
+				member[strings.ToLower(g)] = true
+			}
+		}
+	}
+	return PersonPacks{Person: person, Target: target, ShedDigest: s.Digest, Packs: s.Holds(target, person, member)}, nil
 }
