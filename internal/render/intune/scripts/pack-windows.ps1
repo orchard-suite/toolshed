@@ -54,7 +54,8 @@ function Find-Claude($AccountSid, $ProfilePath) {
 
 # PersonScript runs in the person's session, as them: it installs each
 # plugin they lack, adding its marketplace when they do not have it, and
-# updates an old Claude Code once when it cannot read a marketplace. It
+# updates an old Claude Code once when it cannot read a marketplace or
+# finds the plugin missing from it. It
 # answers one line per plugin, `installed <plugin>` or
 # `failed <plugin>: <what Claude Code said>`, and `note <text>`.
 $PersonScript = @'
@@ -76,7 +77,11 @@ function Add-Plugin($Plugin) {
     if ($LASTEXITCODE -ne 0) { return @{ Market = $true; Why = (Get-Said $said) } }
   }
   $said = & $cli plugin install $Plugin 2>&1
-  if ($LASTEXITCODE -ne 0) { return @{ Market = $false; Why = (Get-Said $said) } }
+  if ($LASTEXITCODE -ne 0) {
+    # A marketplace cached before its plugins moved can lack the plugin.
+    $why = Get-Said $said
+    return @{ Market = ($why -match 'not found in marketplace'); Why = $why }
+  }
   $null
 }
 $updated = $false

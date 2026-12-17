@@ -15,6 +15,8 @@ import (
 //   - known: the person has the marketplace; without it, update fails.
 //   - old: it cannot read the marketplace until `claude update` ran.
 //   - stuck: `claude update` fails.
+//   - stale: install does not find the plugin until `claude update` ran,
+//     as when the person's marketplace copy predates its plugins.
 //   - broken: install fails.
 //
 // Every call is logged to calls.
@@ -33,7 +35,8 @@ case "$*" in
     if [ -f "$F/old" ] && [ ! -f "$F/new" ]; then echo "Invalid marketplace schema from URL: plugins.0.source: Invalid input" >&2; exit 1; fi
     touch "$F/known"; exit 0 ;;
   "plugin install "*)
-    if [ -f "$F/broken" ]; then printf 'Installing...\nPlugin "catalog" not found in marketplace "acme"\n' >&2; exit 1; fi
+    if [ -f "$F/broken" ]; then printf 'Installing...\nFailed to install plugin "catalog": access denied\n' >&2; exit 1; fi
+    if [ -f "$F/stale" ] && [ ! -f "$F/new" ]; then printf 'Installing...\nPlugin "catalog" not found in marketplace "acme"\n' >&2; exit 1; fi
     mkdir -p "$(dirname "$F")/.claude/plugins"
     echo "{\"plugins\":{\"$3\":[]}}" > "$(dirname "$F")/.claude/plugins/installed_plugins.json"
     exit 0 ;;
@@ -61,7 +64,7 @@ func (p person) install(t *testing.T, file string) {
 }
 
 func (p person) set(flags ...string) {
-	for _, f := range []string{"known", "old", "new", "stuck", "broken", "calls"} {
+	for _, f := range []string{"known", "old", "new", "stuck", "stale", "broken", "calls"} {
 		os.Remove(filepath.Join(p.fake, f))
 	}
 	for _, f := range flags {
@@ -112,8 +115,18 @@ func TestAgentPlugins(t *testing.T) {
 		t.Errorf("one that will not update says why: %v %s", err, out)
 	}
 
+	p.set("known", "stale")
+	if out, err := sh(); err != nil || !strings.Contains(out, "Claude Code updated") || !strings.Contains(out, "plugin catalog@acme installed") || strings.Count(p.calls(), "\nupdate\n") != 1 {
+		t.Errorf("a stale marketplace that lacks the plugin updates Claude Code once, then installs: %v %s, asked %q", err, out, p.calls())
+	}
+
+	p.set("known", "stale", "stuck")
+	if out, err := sh(); err == nil || !strings.Contains(out, `plugin catalog@acme failed: Installing... Plugin "catalog" not found in marketplace "acme"`) {
+		t.Errorf("one still not found after the update says what Claude Code said: %v %s", err, out)
+	}
+
 	p.set("known", "broken")
-	if out, err := sh(); err == nil || !strings.Contains(out, `failed: Installing... Plugin "catalog" not found in marketplace "acme"`) || strings.Contains(p.calls(), "\nupdate\n") {
+	if out, err := sh(); err == nil || !strings.Contains(out, `failed: Installing... Failed to install plugin "catalog": access denied`) || strings.Contains(p.calls(), "\nupdate\n") {
 		t.Errorf("a failed install says what Claude Code said, with no update: %v %s, asked %q", err, out, p.calls())
 	}
 }
@@ -179,11 +192,23 @@ func TestPluginsWindows(t *testing.T) {
 		t.Errorf("after it installs, detection finds it: %v %s", err, out)
 	}
 
+	p.set("known", "stale")
+	out, err = fix()
+	if err != nil || !strings.Contains(out, "Claude Code updated") || !strings.Contains(out, "plugin catalog@acme installed") || !strings.Contains(p.calls(), "plugin install catalog@acme\nupdate\nplugin marketplace update acme\nplugin install catalog@acme\n") {
+		t.Errorf("a stale marketplace that lacks the plugin updates Claude Code once, then installs: %v %s, asked %q", err, out, p.calls())
+	}
+
+	p.set("known", "stale", "stuck")
+	out, err = fix()
+	if err == nil || !strings.Contains(out, `plugin catalog@acme failed: Claude Code said: Installing... Plugin "catalog" not found in marketplace "acme"`) {
+		t.Errorf("one still not found after the update says what Claude Code said: %v %s", err, out)
+	}
+
 	p.set("known", "broken")
 	out, err = fix()
-	said := `Claude Code said: Installing... Plugin "catalog" not found in marketplace "acme"`
-	if err == nil || !strings.Contains(out, "plugin catalog@acme failed: "+said) {
-		t.Errorf("a failed install puts Claude Code's words in the remediation's errors: %v %s", err, out)
+	said := `Claude Code said: Installing... Failed to install plugin "catalog": access denied`
+	if err == nil || !strings.Contains(out, "plugin catalog@acme failed: "+said) || strings.Contains(p.calls(), "\nupdate\n") {
+		t.Errorf("a failed install puts Claude Code's words in the remediation's errors, with no update: %v %s, asked %q", err, out, p.calls())
 	}
 	if out, err := detect(); err == nil || !strings.Contains(out, "lacks catalog@acme ("+said+")") {
 		t.Errorf("detection names why it lacks the plugin: %v %s", err, out)

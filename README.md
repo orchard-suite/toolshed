@@ -43,7 +43,8 @@ machine really holds. Toolshed sets that against the estate's shed.
 
   A plugin installs as the person signed in, with their Claude Code
   command line: the script adds the plugin's marketplace when they do not
-  have it, and updates a Claude Code too old to read it, once. A laptop
+  have it, and updates Claude Code once when it is too old to read the
+  marketplace or its cached copy lacks the plugin. A laptop
   with no Claude Code command line waits and is not counted as lacking.
   A failure carries Claude Code's own words into Intune: the Windows
   remediation's errors and the next detection's `lacks` line.

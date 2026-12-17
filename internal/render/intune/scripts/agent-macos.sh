@@ -23,7 +23,7 @@ address() {
 
 # attempt installs one plugin, adding its marketplace when the person
 # does not have it. On failure it prints Claude Code's answer and returns
-# 2 when the marketplace could not be read, else 1.
+# 2 when the marketplace could not be read or lacks the plugin, else 1.
 attempt() {
   local mkt=${1#*@} out addr
   if ! out=$(claude plugin marketplace update "$mkt" 2>&1); then
@@ -35,6 +35,8 @@ attempt() {
   fi
   if ! out=$(claude plugin install "$1" 2>&1); then
     echo "$out" | oneline
+    # A marketplace cached before its plugins moved can lack the plugin.
+    case "$out" in *"not found in marketplace"*) return 2 ;; esac
     return 1
   fi
 }
@@ -52,7 +54,8 @@ if [ ${#PLUGINS[@]} -gt 0 ]; then
       fi
       why=$(attempt "$p")
       rc=$?
-      # An old Claude Code cannot read the marketplace: update it once.
+      # An old Claude Code cannot read the marketplace, or reads a stale
+      # copy without the plugin: update it once.
       if [ $rc -eq 2 ] && [ $updated -eq 0 ]; then
         updated=1
         if out=$(claude update 2>&1); then
