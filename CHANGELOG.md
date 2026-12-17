@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.9](https://github.com/orchard-suite/toolshed/compare/v0.0.8...v0.0.9) (2026-12-17)
+
+### Features
+
+* **toolshed:** packs for sessions and one person ([34462a0](https://github.com/orchard-suite/toolshed/commit/34462a0589c2f51d316eda66d52e2f9aafb8fba9))
+
 ## [0.0.8](https://github.com/orchard-suite/toolshed/compare/v0.0.7...v0.0.8) (2026-12-17)
 
 ### Bug Fixes
