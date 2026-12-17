@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.0.11](https://github.com/orchard-suite/toolshed/compare/v0.0.10...v0.0.11) (2026-12-17)
+
+### Features
+
+* **toolshed:** name machines by host, look for apps ([dff2ec5](https://github.com/orchard-suite/toolshed/commit/dff2ec5d02a416b1d9d88991ae110c140763280b))
+
+### Bug Fixes
+
+* **toolshed:** count no claude code as lacking ([b7a8d3d](https://github.com/orchard-suite/toolshed/commit/b7a8d3d41a19169fdf1fbeadae7f6ffbc30e043c))
+
 ## [0.0.10](https://github.com/orchard-suite/toolshed/compare/v0.0.9...v0.0.10) (2026-12-17)
 
 ### Features
