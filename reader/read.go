@@ -2,10 +2,13 @@ package reader
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -24,8 +27,19 @@ type Config struct {
 	// Applications are the folders searched for desktop apps. Nil is the
 	// operating system's.
 	Applications []string
-	// CLIs are more command lines to look for, beside the agent ones.
+	// CLIs are more command lines to look for, beside Known.
 	CLIs []string
+	// Tools are more command lines and desktop apps to look for, beside
+	// Known: the ones Toolshed's answer names.
+	Tools []Tool
+	// Programs lists the installs the operating system records. Nil reads
+	// Windows' installed programs and the person's MSIX packages, and
+	// nothing elsewhere.
+	Programs func() []Program
+	// Host is the machine's host name. Empty is the operating system's.
+	Host string
+	// ReportVersion is the report version to write. Zero is Version.
+	ReportVersion int
 	// Version asks a command line its version. Nil runs it with
 	// --version.
 	Version func(ctx context.Context, path string) string
@@ -33,20 +47,28 @@ type Config struct {
 	Now func() time.Time
 }
 
-// AgentCLIs are the agent command lines every report looks for.
-var AgentCLIs = []string{"claude", "codex", "gemini", "copilot", "cursor-agent", "opencode", "amp"}
-
 // Read reads what the machine holds for its agents. A file that is not
 // there is a harness that is not installed; a file it cannot parse is
 // left out, so one broken file never hides the rest.
 func Read(ctx context.Context, c Config) (Report, error) {
 	c = c.withDefaults()
+	if !slices.Contains(Versions, c.ReportVersion) {
+		return Report{}, fmt.Errorf("reader: cannot write report version %d", c.ReportVersion)
+	}
 	r := Report{ScannedAt: c.Now().UTC().Truncate(time.Second), OS: runtime.GOOS}
+	if c.ReportVersion >= 2 {
+		r.Host = c.Host
+	}
 	readClaude(c, &r)
 	readCodex(c, &r)
 	readMCPFile(Gemini, filepath.Join(c.Home, ".gemini", "settings.json"), &r)
 	readMCPFile(Cursor, filepath.Join(c.Home, ".cursor", "mcp.json"), &r)
-	r.Apps = append(readCLIs(ctx, c), readDesktop(c)...)
+	more := append([]Tool{}, c.Tools...)
+	for _, name := range c.CLIs {
+		more = append(more, Tool{Name: name, Kind: KindCLI})
+	}
+	tools := lookFor(more)
+	r.Apps = append(readCLIs(ctx, c, tools), readDesktop(c, tools)...)
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
@@ -70,6 +92,15 @@ func (c Config) withDefaults() Config {
 	}
 	if c.Version == nil {
 		c.Version = askVersion
+	}
+	if c.Programs == nil {
+		c.Programs = installedPrograms
+	}
+	if c.Host == "" {
+		c.Host = hostName()
+	}
+	if c.ReportVersion == 0 {
+		c.ReportVersion = Version
 	}
 	if c.Now == nil {
 		c.Now = time.Now
@@ -95,13 +126,19 @@ func defaultPath(home string) []string {
 		filepath.Join(home, ".claude", "local"),
 		filepath.Join(home, ".npm-global", "bin"),
 		filepath.Join(home, ".bun", "bin"),
+		filepath.Join(home, ".volta", "bin"),
+		filepath.Join(home, ".opencode", "bin"),
+		filepath.Join(home, ".lmstudio", "bin"),
 	)
 	switch runtime.GOOS {
 	case "darwin":
-		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, "Library", "pnpm"))
 	case "windows":
 		if v := os.Getenv("APPDATA"); v != "" {
 			dirs = append(dirs, filepath.Join(v, "npm"))
+		}
+		if v := os.Getenv("LOCALAPPDATA"); v != "" {
+			dirs = append(dirs, filepath.Join(v, "Microsoft", "WinGet", "Links"), filepath.Join(v, "pnpm"), filepath.Join(v, "Programs", "Ollama"))
 		}
 	default:
 		dirs = append(dirs, "/usr/local/bin")
@@ -109,16 +146,20 @@ func defaultPath(home string) []string {
 	return dirs
 }
 
+// defaultApplications are the folders macOS keeps app bundles in.
+// Windows records its installs instead: installedPrograms reads them.
 func defaultApplications(home string) []string {
-	switch runtime.GOOS {
-	case "darwin":
+	if runtime.GOOS == "darwin" {
 		return []string{"/Applications", filepath.Join(home, "Applications")}
-	case "windows":
-		if v := os.Getenv("LOCALAPPDATA"); v != "" {
-			return []string{v, filepath.Join(v, "Programs")}
-		}
 	}
 	return []string{}
+}
+
+// hostName is the machine's host name, without the .local that macOS
+// adds for its own network.
+func hostName() string {
+	h, _ := os.Hostname()
+	return strings.TrimSuffix(h, ".local")
 }
 
 func (r *Report) sort() {
@@ -161,6 +202,7 @@ func (r *Report) sort() {
 }
 
 func (r *Report) cap() {
+	clip(&r.Host)
 	for i := range r.Apps {
 		a := &r.Apps[i]
 		clip(&a.Name, &a.Kind, &a.Version, &a.Via)

@@ -100,21 +100,44 @@ TOKEN = "`+secret+`"
 	<string>1.5.0</string></dict></plist>`)
 	write(t, filepath.Join(apps, "T3 Code (Nightly).app", "Contents", "Info.plist"), `<plist><dict><key>CFBundleShortVersionString</key><string>0.2.0</string></dict></plist>`)
 	write(t, filepath.Join(apps, "Calculator.app", "Contents", "Info.plist"), `<plist><dict><key>CFBundleShortVersionString</key><string>9</string></dict></plist>`)
-	write(t, filepath.Join(apps, "AnthropicClaude", "app-1.4.0", "x"), "")
-	write(t, filepath.Join(apps, "AnthropicClaude", "app-1.5.1", "x"), "")
+	write(t, filepath.Join(bin, "grok"), "#!/bin/sh\n")
+	write(t, filepath.Join(bin, "pim2"), "#!/bin/sh\n")
+	copilot, _ := packageProgram("Microsoft.Copilot_1.25.95.0_x64__8wekyb3d8bbwe", "ms-resource:AppName")
+	copilotLanguage, _ := packageProgram("Microsoft.Copilot_1.25.95.0_neutral_split.language-en_8wekyb3d8bbwe", "")
+	notes, _ := packageProgram("AcmeCorp.Notes_3.1.0.0_x64__abc", "")
+	programs := []Program{
+		// What Windows records: installs for every person and for one, and
+		// the person's MSIX packages.
+		{Name: "Claude", Version: "1.5.1", Via: "user-installer"},
+		{Name: "Cursor (User)", Version: "1.2.0", Via: "user-installer"},
+		{Name: "Ollama version 0.5.7", Version: "0.5.7", Via: "installer"},
+		{Name: "Ollama version 0.5.7", Version: "0.5.7", Via: "installer"},
+		{Name: "Notepad Plus", Version: "8.0", Via: "installer"},
+		copilot, copilotLanguage, notes,
+	}
 
 	versions := map[string]string{
 		filepath.Join(bin, "claude"):            "2.1.0",
 		filepath.Join(brew, "claude"):           "2.0.0",
 		filepath.Join(bin, "codex"):             "0.9.0",
 		filepath.Join(root, "linked", "claude"): "2.0.0",
+		filepath.Join(bin, "grok"):              "0.1.0",
+		filepath.Join(bin, "pim2"):              "1.0.0",
 	}
 	return Config{
 		Home: home, Managed: managed,
 		Path:         []string{bin, filepath.Join(root, "linked"), brew, ""},
 		Applications: []string{apps},
-		Version:      func(_ context.Context, p string) string { return versions[p] },
-		Now:          func() time.Time { return time.Date(2026, 3, 4, 5, 6, 7, 800, time.UTC) },
+		Programs:     func() []Program { return programs },
+		Host:         "laptop-7",
+		// What the hub's answer adds: a command line under another
+		// command, and an app by its package's name.
+		Tools: []Tool{
+			{Name: "pim", Kind: KindCLI, Aliases: []string{"pim2"}},
+			{Name: "Acme Notes", Kind: KindDesktop, Aliases: []string{"AcmeCorp.Notes"}},
+		},
+		Version: func(_ context.Context, p string) string { return versions[p] },
+		Now:     func() time.Time { return time.Date(2026, 3, 4, 5, 6, 7, 800, time.UTC) },
 	}
 }
 
@@ -200,16 +223,25 @@ func TestRead(t *testing.T) {
 		}
 	}
 
+	if r.Host != "laptop-7" {
+		t.Errorf("host %q, want the machine's host name", r.Host)
+	}
 	wantApps := []App{
+		{Name: "Acme Notes", Kind: "desktop", Version: "3.1.0.0", Via: "msix"},
 		{Name: "Claude", Kind: "desktop", Version: "1.5.0", Via: "app"},
-		{Name: "Claude", Kind: "desktop", Version: "1.5.1", Via: "app"},
+		{Name: "Claude", Kind: "desktop", Version: "1.5.1", Via: "user-installer"},
+		{Name: "Cursor", Kind: "desktop", Version: "1.2.0", Via: "user-installer"},
+		{Name: "Microsoft Copilot", Kind: "desktop", Version: "1.25.95.0", Via: "msix"},
+		{Name: "Ollama", Kind: "desktop", Version: "0.5.7", Via: "installer"},
 		{Name: "T3 Code", Kind: "desktop", Version: "0.2.0", Via: "app"},
+		{Name: "grok", Kind: "cli", Version: "0.1.0", Via: "path"},
+		{Name: "pim", Kind: "cli", Version: "1.0.0", Via: "path"},
 		{Name: "claude", Kind: "cli", Version: "2.0.0", Via: "homebrew"},
 		{Name: "claude", Kind: "cli", Version: "2.1.0", Via: "path"},
 		{Name: "codex", Kind: "cli", Version: "0.9.0", Via: "path"},
 	}
 	if len(r.Apps) != len(wantApps) {
-		t.Fatalf("apps %+v, want %+v: a link to a copy is that copy", r.Apps, wantApps)
+		t.Fatalf("apps %+v, want %+v: a link to a copy is that copy, an install recorded twice is one, and a language pack is no copy", r.Apps, wantApps)
 	}
 	got := map[App]bool{}
 	for _, a := range r.Apps {
@@ -289,5 +321,53 @@ func TestLongValuesAreCutToFit(t *testing.T) {
 	v := r.Apps[0].Version
 	if len(v) > MaxString || !utf8.ValidString(v) || !strings.HasPrefix(long, v) || len(v) < MaxString-1 {
 		t.Errorf("version is %d bytes, valid %v; want the longest whole-character prefix within %d", len(v), utf8.ValidString(v), MaxString)
+	}
+}
+
+func TestVersionOneHasNoHost(t *testing.T) {
+	c := Config{Home: t.TempDir(), Managed: t.TempDir(), Path: []string{}, Applications: []string{}, Programs: func() []Program { return nil }, Host: "laptop-7"}
+	c.ReportVersion = 1
+	r, err := Read(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(r); strings.Contains(string(b), `"host"`) {
+		t.Errorf("a version 1 report carries a host: %s", b)
+	}
+	c.ReportVersion = 3
+	if _, err := Read(context.Background(), c); err == nil {
+		t.Error("a version Read cannot write is refused")
+	}
+}
+
+func TestBareName(t *testing.T) {
+	for name, want := range map[string]string{
+		"T3 Code (Nightly)":     "T3 Code",
+		"Ollama version 0.5.7":  "Ollama",
+		"LM Studio 0.3.5":       "LM Studio",
+		"Cursor (User) (x64)":   "Cursor",
+		"GPT4All":               "GPT4All",
+		"Microsoft 365 Copilot": "Microsoft 365 Copilot",
+		"Perplexity v1.2.0":     "Perplexity",
+	} {
+		if got := bareName(name); got != want {
+			t.Errorf("bareName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestPackageProgram(t *testing.T) {
+	p, ok := packageProgram("OpenAI.ChatGPT-Desktop_1.2025.1.0_x64__2p2nqsd0c76g0", "ChatGPT")
+	if !ok || p != (Program{Name: "ChatGPT", Package: "OpenAI.ChatGPT-Desktop", Version: "1.2025.1.0", Via: "msix"}) {
+		t.Errorf("a package: %+v %v", p, ok)
+	}
+	if _, ok := packageProgram("Microsoft.Copilot_1.0.0.0_neutral_split.scale-100_8wekyb3d8bbwe", ""); ok {
+		t.Error("a resource package is no program")
+	}
+	if !isProgram(Tool{Name: "ChatGPT", Kind: KindDesktop, Aliases: []string{"OpenAI.ChatGPT-Desktop"}}, Program{Package: "OpenAI.ChatGPT-Desktop"}) {
+		t.Error("a package is found by an alias that names it")
+	}
+	if isProgram(Tool{Name: "Microsoft Copilot", Kind: KindDesktop, Aliases: []string{"Copilot", "Microsoft.Copilot"}}, Program{Name: "Microsoft 365 Copilot", Package: "Microsoft.MicrosoftOfficeHub"}) {
+		t.Error("Microsoft 365 Copilot is not the Copilot app")
 	}
 }
