@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.8](https://github.com/orchard-suite/toolshed/compare/v0.0.7...v0.0.8) (2026-12-17)
+
+### Bug Fixes
+
+* **toolshed:** update claude when a plugin is missing ([2b2a391](https://github.com/orchard-suite/toolshed/commit/2b2a39148c1cf79067df38bb20f9b631e55a4e05))
+
 ## [0.0.7](https://github.com/orchard-suite/toolshed/compare/v0.0.6...v0.0.7) (2026-12-17)
 
 ### Bug Fixes

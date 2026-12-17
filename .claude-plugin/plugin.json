@@ -1,7 +1,7 @@
 {
   "name": "toolshed",
   "description": "Read what each managed machine holds for its agents (apps, command lines, plugins, skills, agents, MCP servers, and marketplaces, with versions) set against the estate's shed and packs.",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "author": { "name": "The Orchard authors" },
   "homepage": "https://github.com/orchard-suite/toolshed",
   "repository": "https://github.com/orchard-suite/toolshed",
