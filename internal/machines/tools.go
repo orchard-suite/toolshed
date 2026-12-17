@@ -209,6 +209,6 @@ func (m *Machines) toolShed(_ context.Context, a shedArgs) (any, error) {
 	return map[string]any{"digest": s.Digest, "pack": p, "tools": tools}, nil
 }
 
-func (m *Machines) toolPacks(_ context.Context, a packsArgs) (any, error) {
-	return m.PacksFor(a.Person, a.Target)
+func (m *Machines) toolPacks(ctx context.Context, a packsArgs) (any, error) {
+	return m.PacksFor(ctx, a.Person, a.Target)
 }

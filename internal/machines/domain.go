@@ -23,7 +23,15 @@ type Sheds interface {
 type Machines struct {
 	Store *Store
 	Sheds Sheds
+	// Members answers which of groups person is in, from the estate's
+	// directory. Nil when the estate gave Toolshed none to read.
+	Members Members
 }
+
+// Members answers which of groups, by id, person is a member of,
+// directly or through another group. A person the directory does not
+// hold is in none.
+type Members func(ctx context.Context, person string, groups []string) ([]string, error)
 
 // Target is the kind of machine Tender reports from: a person's own.
 const Target = shed.Laptop

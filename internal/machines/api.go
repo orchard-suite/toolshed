@@ -108,9 +108,14 @@ func (m *Machines) installs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Machines) personPacks(w http.ResponseWriter, r *http.Request) {
-	p, err := m.PacksFor(r.PathValue("person"), r.URL.Query().Get("target"))
+	p, err := m.PacksFor(r.Context(), r.PathValue("person"), r.URL.Query().Get("target"))
+	var ask AskError
+	if errors.As(err, &ask) {
+		api.Fail(w, r, http.StatusBadRequest, api.Invalid, ask.Error()+".", nil)
+		return
+	}
 	if err != nil {
-		api.Fail(w, r, http.StatusBadRequest, api.Invalid, err.Error()+".", nil)
+		api.Fail(w, r, http.StatusBadGateway, api.Unavailable, err.Error()+".", nil)
 		return
 	}
 	api.JSON(w, http.StatusOK, p)

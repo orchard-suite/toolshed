@@ -21,6 +21,7 @@ import (
 	"github.com/orchard-suite/toolshed/internal/gate"
 	"github.com/orchard-suite/toolshed/internal/machines"
 	"github.com/orchard-suite/toolshed/internal/obs"
+	"github.com/orchard-suite/toolshed/internal/ports/entra"
 	"github.com/orchard-suite/toolshed/internal/ports/shedfile"
 	"github.com/orchard-suite/toolshed/internal/tender"
 )
@@ -71,6 +72,13 @@ func New(s Settings, version string, log *slog.Logger, store *machines.Store) (*
 		sheds = f
 	}
 	a.Machines = &machines.Machines{Store: store, Sheds: sheds}
+	if s.Directory == "entra" {
+		id, err := azure.FromEnv()
+		if err != nil {
+			return nil, fmt.Errorf("TOOLSHED_DIRECTORY=entra: %w", err)
+		}
+		a.Machines.Members = entra.Directory{Token: azure.Tokens(id, entra.Audience)}.Members
+	}
 	tokens, err := gate.Parse(s.Tokens)
 	if err != nil {
 		return nil, fmt.Errorf("TOOLSHED_TOKENS: %w", err)
