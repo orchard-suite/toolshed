@@ -37,6 +37,20 @@ packs:
     tools: [claude]
     rings:
       - name: everyone
+  - name: catalog
+    targets: [session]
+    tools: [mcp_server/orders]
+    shelf: [{tool: orders, level: read}]
+    rings:
+      - name: everyone
+  - name: lead
+    person: lead@example.com
+    targets: [session]
+    tools: [plugin/orders]
+    shelf: [{tool: hunting, level: read}]
+    rings:
+      - name: lead
+        people: [lead@example.com]
 `
 
 func TestParse(t *testing.T) {
@@ -77,6 +91,15 @@ func TestFor(t *testing.T) {
 	if got := s.For(Sandbox, "lead@example.com"); len(got) != 1 || got[0].Pack != "sandbox" {
 		t.Errorf("a pack serves only the targets it names: %+v", got)
 	}
+	// A session holds the everyone pack's shelf tool, and a person's own
+	// pack reaches that person alone.
+	lead, other := s.Holds(Session, "lead@example.com"), s.Holds(Session, "someone@example.com")
+	if len(lead) != 2 || lead[1].Person != "lead@example.com" || lead[1].Shelf[0] != (ShelfTool{Tool: "hunting", Level: "read"}) || lead[1].Tools[0].Kind != Plugin {
+		t.Errorf("lead holds %+v", lead)
+	}
+	if len(other) != 1 || other[0].Pack != "catalog" || other[0].Shelf[0].Tool != "orders" {
+		t.Errorf("someone else holds %+v", other)
+	}
 }
 
 func TestInvalidNamesEveryIssue(t *testing.T) {
@@ -111,12 +134,23 @@ packs:
     targets: [phone]
     tools: [nothing]
     rings: []
+    shelf: [{tool: orders, level: read}, {tool: orders, level: write}]
+  - name: mine
+    person: lead@example.com
+    targets: [session]
+    tools: []
+    rings: [{name: lead, people: [lead@example.com]}]
+  - name: also-mine
+    person: lead@example.com
+    targets: [session]
+    tools: []
+    rings: [{name: two, people: [lead@example.com, ops@example.com]}]
 `))
 	var inv Invalid
 	if !errors.As(err, &inv) {
 		t.Fatalf("want Invalid, got %v", err)
 	}
-	want := []string{"version", "marketplaces[0].source", "tools[0].marketplace", "tools[0].version", "tools[1].host", "tools[2].harness", "tools[4].kind", "packs[0].targets[0]", "packs[0].tools[0]", "packs[0].rings"}
+	want := []string{"version", "marketplaces[0].source", "tools[0].marketplace", "tools[0].version", "tools[1].host", "tools[2].harness", "tools[4].kind", "packs[0].targets[0]", "packs[0].tools[0]", "packs[0].rings", "packs[0].shelf", "packs[0].shelf[1].tool", "packs[2].person", "packs[2].rings"}
 	got := map[string]bool{}
 	for _, is := range inv {
 		got[is.Path] = true

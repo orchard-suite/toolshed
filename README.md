@@ -75,12 +75,26 @@ one of everything.
   uninstall --all-users` and removes the settings. A tool that is a
   service keeps that contract; Tender does.
 - A **pack** names its `targets`: `laptop` for a person's own machine,
-  `host` for a headless agent host, `sandbox` for the sandbox base image.
-  A sandbox pack's tools go into the image when it is built, never when a
-  sandbox starts. A pack lists its `tools`, by name, or `kind/name` where
+  `host` for a headless agent host, `sandbox` for the sandbox base image,
+  `session` for a hosted agent session such as Sprout's. A sandbox pack's
+  tools go into the image when it is built, never when a sandbox starts. A
+  session pack's plugins, skills, agents, and MCP servers load when a
+  session starts. A pack lists its `tools`, by name, or `kind/name` where
   two kinds share one.
+- A session pack may list `shelf` tools: a tool on the agent runtime's
+  shelf, by its name there, and the `level` the session holds it at
+  (`{tool: catalog, level: read}`). The runtime keeps the tool's address
+  and authority; the pack only says who holds it.
 - **Rings** say who holds a pack, canary first. A ring lists people by
-  email or `*@<domain>`; a ring with no people is everyone.
+  email or `*@<domain>`; a ring with no people is everyone. A ring of a
+  group, such as the developers, is how a tool reaches only them.
+- A **person's pack** names `person`: the one pack of that person's own
+  tools and skills, even ones no one else uses. Its one ring names that
+  person alone, and each person has at most one.
+- `GET /v1/people/{person}/packs?target=session` (and the agent tool
+  `toolshed_packs`) answers which packs a person holds on one kind of
+  machine, each with its tools and shelf tools. A hosted session reads it
+  as it starts.
 
 - **Installers** hold what a renderer needs. `installers.intune` names
   the tenant, the prefix of every object Toolshed owns, the publisher,

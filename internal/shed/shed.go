@@ -34,15 +34,18 @@ var Kinds = []string{App, CLI, Plugin, Skill, Agent, MCPServer, Image}
 
 // Targets a pack names: the kinds of machine it is for. A sandbox pack's
 // tools go into the sandbox base image when it is built, never when a
-// sandbox starts.
+// sandbox starts. A session pack's plugins, skills, agents, and MCP
+// servers load into a hosted agent session as it starts, beside its shelf
+// tools (ORC-0080).
 const (
 	Laptop  = "laptop"
 	Host    = "host"
 	Sandbox = "sandbox"
+	Session = "session"
 )
 
 // Targets is every target.
-var Targets = []string{Laptop, Host, Sandbox}
+var Targets = []string{Laptop, Host, Sandbox, Session}
 
 // Harnesses a plugin, skill, agent, or MCP server belongs to: the ones a
 // machine's report names.
@@ -124,6 +127,19 @@ type Pack struct {
 	// Rings say who the pack is for, canary first. A ring with no people
 	// is everyone.
 	Rings []Ring `yaml:"rings" json:"rings"`
+	// Shelf are the runtime's shelf tools a session on this pack holds,
+	// each at one level (ORC-1023, ORC-0080). Only a session pack has them.
+	Shelf []ShelfTool `yaml:"shelf,omitempty" json:"shelf,omitempty"`
+	// Person makes this the one pack of a person's own tools (ORC-0080):
+	// its one ring names that person alone.
+	Person string `yaml:"person,omitempty" json:"person,omitempty"`
+}
+
+// ShelfTool is a tool on the runtime's shelf, by its name there, and the
+// level a session holds it at.
+type ShelfTool struct {
+	Tool  string `yaml:"tool" json:"tool"`
+	Level string `yaml:"level" json:"level"`
 }
 
 // Ring is one step of a pack's rollout.
@@ -264,7 +280,7 @@ func (s *Shed) check() Invalid {
 			add(p+".digest", "must be sha256:<hex>")
 		}
 	}
-	packs := map[string]bool{}
+	packs, persons := map[string]bool{}, map[string]string{}
 	for i, pk := range s.Packs {
 		p := fmt.Sprintf("packs[%d]", i)
 		if pk.Name == "" {
@@ -290,6 +306,8 @@ func (s *Shed) check() Invalid {
 		if len(pk.Rings) == 0 {
 			add(p+".rings", "a pack has at least one ring")
 		}
+		out = append(out, pk.checkShelf(p)...)
+		out = append(out, pk.checkPerson(p, persons)...)
 		for j, r := range pk.Rings {
 			rp := fmt.Sprintf("%s.rings[%d]", p, j)
 			if r.Name == "" {
@@ -382,4 +400,73 @@ func (s *Shed) Pack(name string) (Pack, bool) {
 		}
 	}
 	return Pack{}, false
+}
+
+// checkShelf names what is wrong with a pack's shelf tools.
+func (pk Pack) checkShelf(p string) Invalid {
+	var out Invalid
+	if len(pk.Shelf) > 0 && !slices.Contains(pk.Targets, Session) {
+		out = append(out, Issue{Path: p + ".shelf", Message: "only a pack for sessions holds shelf tools: add session to its targets"})
+	}
+	seen := map[string]bool{}
+	for i, st := range pk.Shelf {
+		sp := fmt.Sprintf("%s.shelf[%d]", p, i)
+		if st.Tool == "" || st.Level == "" {
+			out = append(out, Issue{Path: sp, Message: "a shelf tool names its tool and its level"})
+		}
+		if seen[st.Tool] {
+			out = append(out, Issue{Path: sp + ".tool", Message: fmt.Sprintf("%q is listed twice: a pack holds a tool at one level", st.Tool)})
+		}
+		seen[st.Tool] = true
+	}
+	return out
+}
+
+// checkPerson names what is wrong with a person's own pack: one per
+// person, and its one ring names that person alone. persons holds the
+// packs seen so far, by person.
+func (pk Pack) checkPerson(p string, persons map[string]string) Invalid {
+	if pk.Person == "" {
+		return nil
+	}
+	var out Invalid
+	who := strings.ToLower(pk.Person)
+	if !strings.Contains(who, "@") || strings.HasPrefix(who, "*@") {
+		out = append(out, Issue{Path: p + ".person", Message: "is one person's email address"})
+	}
+	if other, ok := persons[who]; ok {
+		out = append(out, Issue{Path: p + ".person", Message: fmt.Sprintf("%s already has a pack of their own, %q", pk.Person, other)})
+	}
+	persons[who] = pk.Name
+	if len(pk.Rings) != 1 || len(pk.Rings[0].People) != 1 || strings.ToLower(pk.Rings[0].People[0]) != who {
+		out = append(out, Issue{Path: p + ".rings", Message: "a person's pack has one ring, and it names that person alone"})
+	}
+	return out
+}
+
+// Holding is a pack a person holds on one kind of machine, with what it
+// hands out: its tools as the shed admits them, and its shelf tools.
+type Holding struct {
+	Assigned
+	Person string      `json:"person,omitempty"`
+	Tools  []Tool      `json:"tools"`
+	Shelf  []ShelfTool `json:"shelf"`
+}
+
+// Holds is every pack a machine of target holds for person, each with
+// its tools and shelf tools: what a session loads as it starts.
+func (s *Shed) Holds(target, person string) []Holding {
+	out := []Holding{}
+	for _, a := range s.For(target, person) {
+		pk, _ := s.Pack(a.Pack)
+		h := Holding{Assigned: a, Person: pk.Person, Tools: []Tool{}, Shelf: []ShelfTool{}}
+		for _, ref := range pk.Tools {
+			if t, err := s.Tool(ref); err == nil {
+				h.Tools = append(h.Tools, t)
+			}
+		}
+		h.Shelf = append(h.Shelf, pk.Shelf...)
+		out = append(out, h)
+	}
+	return out
 }

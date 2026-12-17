@@ -15,7 +15,7 @@ import (
 
 // Instructions is what an agent is told when it connects.
 const Instructions = `Toolshed says what may run on an estate's machines, where it came from, and whether each machine holds it. A machine is a person's computer that Tender reports from: every agent app and command line (each copy), plugin, marketplace, skill, agent, and MCP server it holds, with versions.
-toolshed_machines lists machines with counts by status; toolshed_machine sets one machine against its packs, worst rows first; toolshed_installs finds every copy of one tool across machines; toolshed_shed reads the shed: the admitted tools and the packs.
+toolshed_machines lists machines with counts by status; toolshed_machine sets one machine against its packs, worst rows first; toolshed_installs finds every copy of one tool across machines; toolshed_packs says which packs one person holds, with their tools and shelf tools; toolshed_shed reads the shed: the admitted tools and the packs.
 Statuses, worst first: unapproved (the shed does not admit it), wrong_source (from a marketplace or host the shed does not name for it), duplicate (a second copy), missing (a pack hands it out and the machine lacks it), behind, differs, ahead (versions against the admitted one), not_in_pack (admitted, not handed to this machine), ok.`
 
 // MaxRows is the most rows toolshed_machine answers in one call.
@@ -42,6 +42,11 @@ type installsArgs struct {
 	Cursor  string `json:"cursor,omitempty" jsonschema:"the next of the answer before"`
 }
 
+type packsArgs struct {
+	Person string `json:"person" jsonschema:"the person, by email"`
+	Target string `json:"target,omitempty" jsonschema:"laptop, host, sandbox, or session; session when absent"`
+}
+
 type shedArgs struct {
 	Pack string `json:"pack,omitempty" jsonschema:"one pack and only the tools it hands out"`
 }
@@ -52,6 +57,7 @@ func (m *Machines) Tools(server *mcp.Server, count func(ctx context.Context, too
 	read(server, count, "toolshed_machines", "List machines that have reported, with their packs and counts by status. Narrow by person or status; page with cursor.", m.toolMachines)
 	read(server, count, "toolshed_machine", "One machine set against its packs: every app, plugin, skill, agent, MCP server, and marketplace it holds, and what its packs approve that it lacks, worst first.", m.toolMachine)
 	read(server, count, "toolshed_installs", "Every copy of one tool on every machine, with its version, source, and status. Answers who has it, at what version, and twice.", m.toolInstalls)
+	read(server, count, "toolshed_packs", "The packs one person holds on one kind of machine, each with the ring that names them, its tools, and its shelf tools: what their hosted sessions load.", m.toolPacks)
 	read(server, count, "toolshed_shed", "The shed in effect: the marketplaces, the admitted tools with source and version, and the packs with their targets and rings.", m.toolShed)
 }
 
@@ -201,4 +207,8 @@ func (m *Machines) toolShed(_ context.Context, a shedArgs) (any, error) {
 		}
 	}
 	return map[string]any{"digest": s.Digest, "pack": p, "tools": tools}, nil
+}
+
+func (m *Machines) toolPacks(_ context.Context, a packsArgs) (any, error) {
+	return m.PacksFor(a.Person, a.Target)
 }

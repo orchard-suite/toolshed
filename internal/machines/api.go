@@ -22,6 +22,9 @@ func (m *Machines) Routes(g *gate.Gate) []api.Route {
 		{Method: "GET", Path: "/v1/installs", Role: gate.Viewer, Summary: "Every copy of one tool on every machine, each judged against its machine's packs",
 			Query:  []api.Param{{Name: "kind", Description: "plugin, skill, agent, mcp_server, cli, or app"}, {Name: "name"}, {Name: "harness", Description: "claude_code or codex"}, {Name: "limit", Description: "Machines per page"}, {Name: "cursor"}},
 			Answer: "A page of copies", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.installs))},
+		{Method: "GET", Path: "/v1/people/{person}/packs", Role: gate.Viewer, Summary: "The packs one person holds on one kind of machine, each with its tools and shelf tools: what a hosted session loads as it starts",
+			Query:  []api.Param{{Name: "target", Description: "laptop, host, sandbox, or session; session when absent"}},
+			Answer: "The person's packs", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.personPacks))},
 		{Method: "GET", Path: "/v1/shed", Role: gate.Viewer, Summary: "The shed in effect: marketplaces, admitted tools, and packs",
 			Answer: "The shed", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.shed))},
 	}
@@ -102,6 +105,15 @@ func (m *Machines) installs(w http.ResponseWriter, r *http.Request) {
 		page.Next = api.Cursor(last)
 	}
 	api.JSON(w, http.StatusOK, page)
+}
+
+func (m *Machines) personPacks(w http.ResponseWriter, r *http.Request) {
+	p, err := m.PacksFor(r.PathValue("person"), r.URL.Query().Get("target"))
+	if err != nil {
+		api.Fail(w, r, http.StatusBadRequest, api.Invalid, err.Error()+".", nil)
+		return
+	}
+	api.JSON(w, http.StatusOK, p)
 }
 
 func (m *Machines) shed(w http.ResponseWriter, r *http.Request) {

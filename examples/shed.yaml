@@ -81,6 +81,27 @@ packs:
     tools: [claude, orders, catalog, base]
     rings:
       - name: everyone
+  # A hosted agent session, such as Sprout: its plugins and skills load as
+  # it starts, and it holds the runtime's shelf tools at the levels named.
+  - name: assistant
+    targets: [session]
+    tools: [orders, recap]
+    shelf:
+      - {tool: catalog, level: read}
+    rings:
+      - name: everyone
+  # One person's own tools, which no one else holds.
+  - name: lead
+    person: lead@example.com
+    targets: [laptop, session]
+    tools: [deploy]
+    shelf:
+      - {tool: hunting, level: read}
+    rings:
+      - name: lead
+        people: [lead@example.com]
+        groups: [00000000-0000-4000-8000-0000000000c2]
+
 
 # What the estate's installers need. `toolshed intune plan` and
 # `toolshed intune apply` keep Intune holding every laptop pack.
