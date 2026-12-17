@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.7](https://github.com/orchard-suite/toolshed/compare/v0.0.6...v0.0.7) (2026-12-17)
+
+### Bug Fixes
+
+* **toolshed:** install a plugin's marketplace first ([407f621](https://github.com/orchard-suite/toolshed/commit/407f6213af58ab53638a818a00aa8aa07e041b7e))
+
 ## [0.0.6](https://github.com/orchard-suite/toolshed/compare/v0.0.5...v0.0.6) (2026-12-15)
 
 ### Bug Fixes
