@@ -213,6 +213,31 @@ paths:
                                 $ref: '#/components/schemas/Error'
                     description: The error body
             summary: This definition
+    /v1/people/{person}/packs:
+        get:
+            operationId: getV1PeoplePersonPacks
+            parameters:
+                - in: path
+                  name: person
+                  required: true
+                  schema:
+                    type: string
+                - description: laptop, host, sandbox, or session; session when absent
+                  in: query
+                  name: target
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: The person's packs
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: 'The packs one person holds on one kind of machine, each with its tools and shelf tools: what a hosted session loads as it starts'
+            x-required-role: viewer
     /v1/shed:
         get:
             operationId: getV1Shed

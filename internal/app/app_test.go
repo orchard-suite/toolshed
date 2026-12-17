@@ -236,7 +236,7 @@ func TestAnAgentReadsAMachine(t *testing.T) {
 			t.Errorf("%s reads only and says so", tool.Name)
 		}
 	}
-	if strings.Join(names, ",") != "toolshed_installs,toolshed_machine,toolshed_machines,toolshed_shed" {
+	if strings.Join(names, ",") != "toolshed_installs,toolshed_machine,toolshed_machines,toolshed_packs,toolshed_shed" {
 		t.Errorf("tools %v", names)
 	}
 	got, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "toolshed_machine", Arguments: map[string]any{"machine": "laptop-1", "status": "behind"}})
