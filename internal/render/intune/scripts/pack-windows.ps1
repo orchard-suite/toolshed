@@ -178,7 +178,11 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
   $missing = @($Plugins | Where-Object { $text -notmatch [regex]::Escape("`"$_`"") })
   $cli = if ($missing.Count -gt 0) { Find-Claude $sid $profileDir }
   if ($missing.Count -gt 0 -and -not $cli) {
-    Write-Output "toolshed: ${Pack}: plugins wait: Claude Code is not installed"
+    # Without Claude Code the plugins cannot be installed, and the machine
+    # does not hold the pack.
+    $script:Lacks += "Claude Code (not installed; plugins wait for it: $($missing -join ', '))"
+    Write-Output "toolshed: ${Pack}: Claude Code is not installed; plugins wait for it: $($missing -join ', ')"
+    if ($Fix) { [Console]::Error.WriteLine("toolshed: ${Pack}: Claude Code is not installed; plugins wait for it: $($missing -join ', ')") }
   } elseif ($missing.Count -gt 0 -and -not $Fix) {
     foreach ($p in $missing) {
       $why = "$(Get-Content -Raw ([IO.Path]::Combine($Reasons, $p)) -ErrorAction SilentlyContinue)".Trim()
