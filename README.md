@@ -41,6 +41,13 @@ machine really holds. Toolshed sets that against the estate's shed.
   change. The estate's pipeline runs apply after a change to the shed
   lands; the hub never writes to Intune.
 
+  A plugin installs as the person signed in, with their Claude Code
+  command line: the script adds the plugin's marketplace when they do not
+  have it, and updates a Claude Code too old to read it, once. A laptop
+  with no Claude Code command line waits and is not counted as lacking.
+  A failure carries Claude Code's own words into Intune: the Windows
+  remediation's errors and the next detection's `lacks` line.
+
 Owed, on the suite's roadmap: intake that checks each source's proof and
 re-signs, renderers for a configuration tool and the sandbox base image,
 rollout by ring, events to Annals, inventory to Orrery, sign-in for

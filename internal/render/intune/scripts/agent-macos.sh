@@ -7,24 +7,66 @@ PACK='__PACK__'
 SERVED='__SERVED__'
 PLUGINS=(__PLUGINS__)   # name@marketplace
 SKILLS=(__SKILLS__)     # name=version
+MARKETS=(__MARKETS__)   # name=what claude plugin marketplace add takes
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 status=0
+
+# oneline squeezes Claude Code's answer onto one short line.
+oneline() { tr -s '\r\n\t' '   ' | sed 's/^ *//; s/ *$//' | cut -c1-400; }
+
+# address is where a marketplace is added from.
+address() {
+  for m in ${MARKETS[@]+"${MARKETS[@]}"}; do
+    if [ "${m%%=*}" = "$1" ]; then echo "${m#*=}"; return; fi
+  done
+}
+
+# attempt installs one plugin, adding its marketplace when the person
+# does not have it. On failure it prints Claude Code's answer and returns
+# 2 when the marketplace could not be read, else 1.
+attempt() {
+  local mkt=${1#*@} out addr
+  if ! out=$(claude plugin marketplace update "$mkt" 2>&1); then
+    addr=$(address "$mkt")
+    if [ -z "$addr" ] || ! out=$(claude plugin marketplace add "$addr" 2>&1); then
+      echo "$out" | oneline
+      return 2
+    fi
+  fi
+  if ! out=$(claude plugin install "$1" 2>&1); then
+    echo "$out" | oneline
+    return 1
+  fi
+}
 
 if [ ${#PLUGINS[@]} -gt 0 ]; then
   if ! command -v claude >/dev/null 2>&1; then
     echo "toolshed: $PACK: plugins wait: Claude Code is not installed"
   else
     installed="$HOME/.claude/plugins/installed_plugins.json"
+    updated=0
     for p in ${PLUGINS[@]+"${PLUGINS[@]}"}; do
       if [ -f "$installed" ] && grep -q "\"$p\"" "$installed"; then
         echo "toolshed: $PACK: plugin $p current"
         continue
       fi
-      claude plugin marketplace update "${p#*@}" >/dev/null 2>&1
-      if claude plugin install "$p" >/dev/null 2>&1; then
+      why=$(attempt "$p")
+      rc=$?
+      # An old Claude Code cannot read the marketplace: update it once.
+      if [ $rc -eq 2 ] && [ $updated -eq 0 ]; then
+        updated=1
+        if out=$(claude update 2>&1); then
+          echo "toolshed: $PACK: Claude Code updated"
+        else
+          echo "toolshed: $PACK: Claude Code update failed: $(echo "$out" | oneline)"
+        fi
+        why=$(attempt "$p")
+        rc=$?
+      fi
+      if [ $rc -eq 0 ]; then
         echo "toolshed: $PACK: plugin $p installed"
       else
-        echo "toolshed: $PACK: plugin $p failed"
+        echo "toolshed: $PACK: plugin $p failed: $why"
         status=1
       fi
     done

@@ -146,6 +146,23 @@ func Settings(s *shed.Shed, in shed.Intune) map[string]any {
 	return out
 }
 
+// addAddress is what `claude plugin marketplace add` takes to register a
+// marketplace the shed names: owner/repo for a GitHub source, else its
+// address. The managed settings declare it, but only an interactive
+// session registers a declared marketplace, so the scripts add it.
+func addAddress(s *shed.Shed, name string) string {
+	for _, m := range s.Marketplaces {
+		if m.Name != name {
+			continue
+		}
+		if kind, rest, _ := strings.Cut(m.Source, ":"); kind == "github" {
+			return rest
+		}
+		return m.Address
+	}
+	return ""
+}
+
 func policy(s *shed.Shed, in shed.Intune, groups []string) ([]Object, error) {
 	settings := Settings(s, in)
 	js, err := json.Marshal(settings)
@@ -177,7 +194,7 @@ func policy(s *shed.Shed, in shed.Intune, groups []string) ([]Object, error) {
 }
 
 func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object, []Skipped, error) {
-	var tools, plugins, skills, services []string
+	var tools, plugins, skills, services, markets []string
 	var skipped []Skipped
 	skip := func(t shed.Tool, why string) {
 		skipped = append(skipped, Skipped{Pack: p.Name, Tool: t.ID(), Why: why})
@@ -199,6 +216,7 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 			}
 		case t.Kind == shed.Plugin && t.Harness == shed.ClaudeCode:
 			plugins = append(plugins, t.Name+"@"+t.Marketplace)
+			markets = append(markets, t.Marketplace+"="+addAddress(s, t.Marketplace))
 		case t.Kind == shed.Skill && t.Harness == shed.ClaudeCode && t.Version != "":
 			skills = append(skills, t.Name+"="+t.Version)
 		case t.Kind == shed.CLI || t.Kind == shed.Skill:
@@ -229,7 +247,7 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 	}
 	if len(plugins)+len(skills) > 0 {
 		v := with(vars, "PLUGINS", shellList(plugins))
-		v["SKILLS"] = shellList(skills)
+		v["SKILLS"], v["MARKETS"] = shellList(skills), shellList(unique(markets))
 		sh, err := fill("agent-macos.sh", shellQuote, v)
 		if err != nil {
 			return nil, nil, err
@@ -238,6 +256,7 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 	}
 	v := with(vars, "BIN", in.WindowsBin)
 	v["TOOLS"], v["PLUGINS"], v["SKILLS"], v["SERVICES"] = psList(tools), psList(plugins), psList(skills), psList(services)
+	v["MARKETS"] = psList(unique(markets))
 	ps, err := fill("pack-windows.ps1", powershell, v)
 	if err != nil {
 		return nil, nil, err
@@ -302,7 +321,7 @@ func fill(file string, quote func(string) string, vars map[string]string) (strin
 	}
 	s := string(b)
 	for k, v := range vars {
-		if k == "TOOLS" || k == "PLUGINS" || k == "SKILLS" || k == "SERVICES" {
+		if k == "TOOLS" || k == "PLUGINS" || k == "SKILLS" || k == "SERVICES" || k == "MARKETS" {
 			s = strings.ReplaceAll(s, "__"+k+"__", v)
 			continue
 		}

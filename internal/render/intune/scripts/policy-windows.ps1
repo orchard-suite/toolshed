@@ -8,8 +8,11 @@ $Want = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__SETTINGS_
 $Key = 'HKLM:\SOFTWARE\Policies\ClaudeCode'
 $Have = (Get-ItemProperty -Path $Key -Name Settings -ErrorAction SilentlyContinue).Settings
 if ($Have -eq $Want) { Write-Output 'toolshed: Claude Code policy current'; exit 0 }
-if ($Mode -ne 'fix') { Write-Output 'toolshed: Claude Code policy differs'; exit 1 }
+# Whether the value is gone or holds something else: a report shows
+# which.
+$Found = if ($null -eq $Have) { 'missing' } else { "differs: holds $("$Have".Length) characters, wants $($Want.Length)" }
+if ($Mode -ne 'fix') { Write-Output "toolshed: Claude Code policy $Found"; exit 1 }
 New-Item -Force -Path $Key | Out-Null
 Set-ItemProperty -Path $Key -Name Settings -Value $Want -Type String
-Write-Output 'toolshed: Claude Code policy written'
+Write-Output "toolshed: Claude Code policy written; it was $Found"
 exit 0

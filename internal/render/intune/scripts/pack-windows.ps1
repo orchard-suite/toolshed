@@ -12,6 +12,7 @@ $Tools = @(__TOOLS__)     # 'name=version'
 $Plugins = @(__PLUGINS__) # 'name@marketplace'
 $Skills = @(__SKILLS__)   # 'name=version'
 $Services = @(__SERVICES__) # 'name=its settings, base64'
+$Markets = @(__MARKETS__) # 'name=what claude plugin marketplace add takes'
 # A tool's mark holds its version, and ' service' once it runs for every
 # person: it reads %ProgramData%\<name>\<name>.yaml, and starts and stops
 # with `<name> install --all-users` and `<name> uninstall --all-users`.
@@ -31,6 +32,65 @@ function Get-Served($Tool, $Release, $File, $Into) {
   if (-not $want -or (Get-FileHash -Algorithm SHA256 $out).Hash -ne $want.ToUpper()) { throw "checksum differs for $File" }
   $out
 }
+
+# Find-Claude is the person's Claude Code command line: where its
+# installer puts it, or on their own or the machine's PATH.
+function Find-Claude($AccountSid, $ProfilePath) {
+  $dirs = @([IO.Path]::Combine($ProfilePath, '.local', 'bin'))
+  try { $dirs += "$((Get-Item "Registry::HKEY_USERS\$AccountSid\Environment").GetValue('Path', '', 'DoNotExpandEnvironmentNames'))" -split ';' } catch {}
+  $dirs += "$([Environment]::GetEnvironmentVariable('Path', 'Machine'))" -split ';'
+  $local = [IO.Path]::Combine($ProfilePath, 'AppData', 'Local')
+  $roaming = [IO.Path]::Combine($ProfilePath, 'AppData', 'Roaming')
+  foreach ($d in $dirs) {
+    if (-not $d.Trim()) { continue }
+    $d = [Environment]::ExpandEnvironmentVariables(($d -replace '%USERPROFILE%', $ProfilePath -replace '%LOCALAPPDATA%', $local -replace '%APPDATA%', $roaming))
+    foreach ($n in 'claude.exe', 'claude.cmd') {
+      $f = [IO.Path]::Combine($d, $n)
+      if (Test-Path -LiteralPath $f -PathType Leaf) { return $f }
+    }
+  }
+  $null
+}
+
+# PersonScript runs in the person's session, as them: it installs each
+# plugin they lack, adding its marketplace when they do not have it, and
+# updates an old Claude Code once when it cannot read a marketplace. It
+# answers one line per plugin, `installed <plugin>` or
+# `failed <plugin>: <what Claude Code said>`, and `note <text>`.
+$PersonScript = @'
+$ErrorActionPreference = 'Continue'
+$ask = [IO.File]::ReadAllText([IO.Path]::Combine($Here, 'ask.json')) | ConvertFrom-Json
+$cli = $ask.claude
+function Get-Said($Answer) {
+  $line = (((@($Answer) | ForEach-Object { "$_" }) -join ' ') -replace '\s+', ' ').Trim()
+  if ($line.Length -gt 400) { $line = $line.Substring(0, 400) }
+  $line
+}
+function Add-Plugin($Plugin) {
+  $mkt = ($Plugin -split '@', 2)[1]
+  $said = & $cli plugin marketplace update $mkt 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    $addr = @(@($ask.markets) | Where-Object { ($_ -split '=', 2)[0] -eq $mkt } | ForEach-Object { ($_ -split '=', 2)[1] })
+    if ($addr.Count -eq 0) { return @{ Market = $true; Why = (Get-Said $said) } }
+    $said = & $cli plugin marketplace add $addr[0] 2>&1
+    if ($LASTEXITCODE -ne 0) { return @{ Market = $true; Why = (Get-Said $said) } }
+  }
+  $said = & $cli plugin install $Plugin 2>&1
+  if ($LASTEXITCODE -ne 0) { return @{ Market = $false; Why = (Get-Said $said) } }
+  $null
+}
+$updated = $false
+foreach ($p in @($ask.plugins)) {
+  $failed = Add-Plugin $p
+  if ($failed -and $failed.Market -and -not $updated) {
+    $updated = $true
+    $said = & $cli update 2>&1
+    if ($LASTEXITCODE -eq 0) { 'note Claude Code updated' } else { "note Claude Code update failed: $(Get-Said $said)" }
+    $failed = Add-Plugin $p
+  }
+  if ($failed) { "failed ${p}: $($failed.Why)" } else { "installed $p" }
+}
+'@
 
 # Command lines, for every user.
 New-Item -ItemType Directory -Force $State, $Bin | Out-Null
@@ -107,23 +167,70 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
   $profileDir = (Get-CimInstance Win32_UserProfile | Where-Object SID -eq $sid).LocalPath
   $claude = Join-Path $profileDir '.claude'
 
-  $installed = Join-Path $claude 'plugins\installed_plugins.json'
-  $text = if (Test-Path $installed) { Get-Content -Raw $installed } else { '' }
+  $installed = [IO.Path]::Combine($claude, 'plugins', 'installed_plugins.json')
+  $Reasons = [IO.Path]::Combine($env:ProgramData, 'Toolshed', 'plugins', $Pack)
+  $text = if (Test-Path $installed) { "$(Get-Content -Raw $installed)" } else { '' }
   $missing = @($Plugins | Where-Object { $text -notmatch [regex]::Escape("`"$_`"") })
-  if ($missing.Count -gt 0 -and (Test-Path $claude)) {
-    if (-not $Fix) { $script:Lacks += $missing }
-    else {
-      # Claude Code installs a plugin as the person, so a one-time task
-      # runs it in their session, then goes.
-      $cmds = ($missing | ForEach-Object { "claude plugin marketplace update $($_.Split('@')[1]); claude plugin install $_" }) -join '; '
-      $task = "Toolshed $Pack plugins"
-      $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -WindowStyle Hidden -Command `"$cmds`""
-      Register-ScheduledTask -Force -TaskName $task -Action $action -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive) | Out-Null
-      Start-ScheduledTask -TaskName $task
-      $until = (Get-Date).AddMinutes(5)
-      while ((Get-ScheduledTask -TaskName $task).State -eq 'Running' -and (Get-Date) -lt $until) { Start-Sleep 5 }
-      Unregister-ScheduledTask -TaskName $task -Confirm:$false
-      Write-Output "toolshed: ${Pack}: plugins asked for: $($missing -join ' ')"
+  $cli = if ($missing.Count -gt 0) { Find-Claude $sid $profileDir }
+  if ($missing.Count -gt 0 -and -not $cli) {
+    Write-Output "toolshed: ${Pack}: plugins wait: Claude Code is not installed"
+  } elseif ($missing.Count -gt 0 -and -not $Fix) {
+    foreach ($p in $missing) {
+      $why = "$(Get-Content -Raw ([IO.Path]::Combine($Reasons, $p)) -ErrorAction SilentlyContinue)".Trim()
+      $script:Lacks += if ($why) { "$p ($why)" } else { $p }
+    }
+  } elseif ($missing.Count -gt 0) {
+    # Claude Code installs a plugin as the person, so a one-time task
+    # runs it in their session, writes what it said where this script
+    # reads it back, and marks when it is done.
+    $askDir = [IO.Path]::Combine($profileDir, 'AppData', 'Local', 'Toolshed', 'plugins', $Pack)
+    New-Item -ItemType Directory -Force $askDir, $Reasons | Out-Null
+    $done = [IO.Path]::Combine($askDir, 'done')
+    $log = [IO.Path]::Combine($askDir, 'plugins.log')
+    Remove-Item -Force -ErrorAction SilentlyContinue $done, $log
+    [IO.File]::WriteAllText([IO.Path]::Combine($askDir, 'plugins.ps1'), $PersonScript)
+    [IO.File]::WriteAllText([IO.Path]::Combine($askDir, 'ask.json'), (@{ claude = $cli; plugins = $missing; markets = $Markets } | ConvertTo-Json))
+    $launch = "`$Here = '$($askDir -replace "'", "''")'; & ([scriptblock]::Create([IO.File]::ReadAllText([IO.Path]::Combine(`$Here, 'plugins.ps1')))) *>&1 | Out-File -Encoding utf8 ([IO.Path]::Combine(`$Here, 'plugins.log')); [IO.File]::WriteAllText([IO.Path]::Combine(`$Here, 'done'), 'done')"
+    $task = "Toolshed $Pack plugins"
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($launch)))"
+    $begun = (Get-Date).AddSeconds(-2)
+    Register-ScheduledTask -Force -TaskName $task -Action $action -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive) | Out-Null
+    Start-ScheduledTask -TaskName $task
+    # Wait for its answer, not its state: a task just started can still
+    # read Ready. One that ran and ended without an answer is told apart
+    # by its last run.
+    $until = (Get-Date).AddMinutes(10)
+    $ended = "the task in the person's session did not answer in 10 minutes"
+    while ((Get-Date) -lt $until) {
+      if (Test-Path $done) { $ended = ''; break }
+      Start-Sleep -Seconds 1
+      $info = Get-ScheduledTaskInfo -TaskName $task
+      if ((Get-ScheduledTask -TaskName $task).State -ne 'Running' -and $info.LastRunTime -ge $begun -and -not (Test-Path $done)) {
+        $ended = "the task in the person's session ended with result 0x{0:X8} and no answer" -f $info.LastTaskResult
+        break
+      }
+    }
+    Unregister-ScheduledTask -TaskName $task -Confirm:$false
+    $why = @{}
+    $stray = @()
+    foreach ($line in $(if (Test-Path $log) { [IO.File]::ReadAllLines($log) })) {
+      if ($line -match '^failed (\S+): (.*)$') { $why[$Matches[1]] = $Matches[2] }
+      elseif ($line -match '^note (.*)$') { Write-Output "toolshed: ${Pack}: $($Matches[1])" }
+      elseif ($line -notmatch '^installed ' -and $line.Trim()) { $stray += $line.Trim() }
+    }
+    $text = if (Test-Path $installed) { "$(Get-Content -Raw $installed)" } else { '' }
+    foreach ($p in $missing) {
+      $reason = [IO.Path]::Combine($Reasons, $p)
+      if ($text -match [regex]::Escape("`"$p`"")) {
+        Remove-Item -Force -ErrorAction SilentlyContinue $reason
+        Write-Output "toolshed: ${Pack}: plugin $p installed"
+        continue
+      }
+      $w = if ($why[$p]) { "Claude Code said: $($why[$p])" } elseif ($stray) { "Claude Code said: $($stray -join ' ')" } elseif ($ended) { $ended } else { 'Claude Code did not install it and said nothing' }
+      Set-Content -NoNewline -Path $reason -Value $w
+      $script:Lacks += "$p ($w)"
+      # Intune keeps a remediation's errors, not its output.
+      [Console]::Error.WriteLine("toolshed: ${Pack}: plugin $p failed: $w")
     }
   }
 
