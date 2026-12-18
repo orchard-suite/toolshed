@@ -53,9 +53,14 @@ type harness struct {
 
 func start(t *testing.T) *harness {
 	t.Helper()
+	return startWith(t, testShed)
+}
+
+func startWith(t *testing.T, shedYAML string) *harness {
+	t.Helper()
 	dir := t.TempDir()
 	shedPath := filepath.Join(dir, "shed.yaml")
-	os.WriteFile(shedPath, []byte(testShed), 0o644)
+	os.WriteFile(shedPath, []byte(shedYAML), 0o644)
 	token, line, err := gate.Mint("reader", gate.Viewer)
 	if err != nil {
 		t.Fatal(err)

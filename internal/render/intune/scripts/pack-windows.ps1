@@ -23,6 +23,37 @@ $State = Join-Path $env:ProgramData "Toolshed\packs\$Pack"
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
 $script:Lacks = @()
 
+# Say-Failed says what failed and why. Intune keeps a remediation's
+# errors, not its output, so a fix says it there too.
+function Say-Failed($What) {
+  Write-Output "toolshed: ${Pack}: $What"
+  if ($Fix) { [Console]::Error.WriteLine("toolshed: ${Pack}: $What") }
+}
+
+# Clear-Aside deletes the copies of a command line set aside while they
+# ran. One still running stays until a later run.
+function Clear-Aside($Tool) {
+  Get-ChildItem -Force -File $Bin -Filter ".$Tool.*.old" -ErrorAction SilentlyContinue |
+    ForEach-Object { Remove-Item -Force -ErrorAction SilentlyContinue $_.FullName }
+}
+
+# Set-Exe puts a new build of a command line in place. Windows refuses
+# to write over a program while it runs, a service's above all, but lets
+# it be renamed: the running copy is set aside, and put back if the new
+# one cannot be placed.
+function Set-Exe($Source, $Placed, $Tool) {
+  $aside = $null
+  if (Test-Path -LiteralPath $Placed) {
+    $aside = Join-Path $Bin ".$Tool.$([guid]::NewGuid().ToString('N')).old"
+    Move-Item -Force -LiteralPath $Placed -Destination $aside
+  }
+  try { Copy-Item -Force $Source $Placed }
+  catch {
+    if ($aside) { Move-Item -Force -LiteralPath $aside -Destination $Placed }
+    throw
+  }
+}
+
 function Get-Served($Tool, $Release, $File, $Into) {
   $out = Join-Path $Into $File
   Invoke-WebRequest -UseBasicParsing -Uri "$Served/$Tool/$Release/$File" -OutFile $out
@@ -107,15 +138,16 @@ foreach ($t in $Tools) {
   $mark = Join-Path $State $name
   $have = "$(Get-Content -Raw $mark -ErrorAction SilentlyContinue)"
   $fresh = $false
+  if ($Fix) { Clear-Aside $name }
   if (-not ((Test-Path $exe) -and ($have -replace ' service$', '') -eq $version)) {
     if (-not $Fix) { $script:Lacks += "$name $version"; continue }
     $tmp = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
     try {
       $f = Get-Served $name $version "$name-windows-$Arch.exe" $tmp
-      Copy-Item -Force $f $exe
+      Set-Exe $f $exe $name
       $fresh = $true
       Write-Output "toolshed: ${Pack}: $name $version installed"
-    } catch { $script:Lacks += "$name $version"; Write-Output "toolshed: ${Pack}: $name $version failed: $($_.Exception.Message)" }
+    } catch { $script:Lacks += "$name $version"; Say-Failed "$name $version failed: $($_.Exception.Message)" }
     finally { Remove-Item -Recurse -Force $tmp }
     if (-not $fresh) { continue }
   }
@@ -129,10 +161,15 @@ foreach ($t in $Tools) {
       if (-not $Fix) { $script:Lacks += "$name for every person"; continue }
       New-Item -ItemType Directory -Force (Split-Path $conf) | Out-Null
       [IO.File]::WriteAllText($conf, $body)
-      $started = $false
-      try { & $exe install --all-users | Out-Null; $started = $LASTEXITCODE -eq 0 } catch { $started = $false }
-      if ($started) { Write-Output "toolshed: ${Pack}: $name runs for every person" }
-      else { $script:Lacks += "$name for every person"; Write-Output "toolshed: ${Pack}: $name failed to start for every person"; $svc = '' }
+      # Installing it again ends the copy that runs and starts this build.
+      $why = ''
+      try {
+        $said = & $exe install --all-users 2>&1
+        if ($LASTEXITCODE -ne 0) { $why = "exit $LASTEXITCODE`: $((@($said) | ForEach-Object { "$_" }) -join ' ')".Trim() }
+      } catch { $why = $_.Exception.Message }
+      if (-not $why) { Write-Output "toolshed: ${Pack}: $name runs for every person" }
+      else { $script:Lacks += "$name for every person"; Say-Failed "$name failed to start for every person: $why"; $svc = '' }
+      Clear-Aside $name
     }
   } elseif ($have -like '* service') {
     if (-not $Fix) { $script:Lacks += "stop $name"; continue }
@@ -181,8 +218,7 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
     # Without Claude Code the plugins cannot be installed, and the machine
     # does not hold the pack.
     $script:Lacks += "Claude Code (not installed; plugins wait for it: $($missing -join ', '))"
-    Write-Output "toolshed: ${Pack}: Claude Code is not installed; plugins wait for it: $($missing -join ', ')"
-    if ($Fix) { [Console]::Error.WriteLine("toolshed: ${Pack}: Claude Code is not installed; plugins wait for it: $($missing -join ', ')") }
+    Say-Failed "Claude Code is not installed; plugins wait for it: $($missing -join ', ')"
   } elseif ($missing.Count -gt 0 -and -not $Fix) {
     foreach ($p in $missing) {
       $why = "$(Get-Content -Raw ([IO.Path]::Combine($Reasons, $p)) -ErrorAction SilentlyContinue)".Trim()
@@ -238,7 +274,6 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
       $w = if ($why[$p]) { "Claude Code said: $($why[$p])" } elseif ($stray) { "Claude Code said: $($stray -join ' ')" } elseif ($ended) { $ended } else { 'Claude Code did not install it and said nothing' }
       Set-Content -NoNewline -Path $reason -Value $w
       $script:Lacks += "$p ($w)"
-      # Intune keeps a remediation's errors, not its output.
       [Console]::Error.WriteLine("toolshed: ${Pack}: plugin $p failed: $w")
     }
   }
@@ -267,7 +302,7 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
       Move-Item (Join-Path $tmp 'x') $dir
       Set-Content -NoNewline -Path $mark -Value "pack=$Pack version=$version"
       Write-Output "toolshed: ${Pack}: skill $name $version installed"
-    } catch { $script:Lacks += "skill $name $version"; Write-Output "toolshed: ${Pack}: skill $name failed: $($_.Exception.Message)" }
+    } catch { $script:Lacks += "skill $name $version"; Say-Failed "skill $name failed: $($_.Exception.Message)" }
     finally { Remove-Item -Recurse -Force $tmp }
   }
   foreach ($mark in Get-ChildItem -Force (Join-Path $skillsDir '*\.toolshed') -ErrorAction SilentlyContinue) {
@@ -280,7 +315,7 @@ if (($Plugins.Count -gt 0 -or $Skills.Count -gt 0) -and $user) {
 }
 
 if ($script:Lacks.Count -gt 0) {
-  Write-Output "toolshed: ${Pack}: lacks $($script:Lacks -join ', ')"
+  Say-Failed "lacks $($script:Lacks -join ', ')"
   exit 1
 }
 Write-Output "toolshed: ${Pack}: current"

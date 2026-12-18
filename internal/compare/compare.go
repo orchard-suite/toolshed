@@ -68,10 +68,21 @@ type Result struct {
 	Counts map[Status]int  `json:"counts"`
 }
 
-// Machine sets a report from a machine of target, held by person,
-// against the shed.
-func Machine(rep reader.Report, s *shed.Shed, target, person string) Result {
-	res := Result{Packs: s.For(target, person, nil), Rows: []Row{}, Counts: map[Status]int{}}
+// Machine sets a report from a machine against the shed and the packs
+// it holds.
+func Machine(rep reader.Report, s *shed.Shed, packs []shed.Assigned) Result {
+	return machine(rep, s, packs, true)
+}
+
+// Unassigned sets a report against the shed alone, for a machine whose
+// packs could not be read: it judges what the machine holds, and names
+// nothing missing or outside its packs.
+func Unassigned(rep reader.Report, s *shed.Shed) Result {
+	return machine(rep, s, nil, false)
+}
+
+func machine(rep reader.Report, s *shed.Shed, packs []shed.Assigned, known bool) Result {
+	res := Result{Packs: packs, Rows: []Row{}, Counts: map[Status]int{}}
 	if res.Packs == nil {
 		res.Packs = []shed.Assigned{}
 	}
@@ -108,7 +119,7 @@ func Machine(rep reader.Report, s *shed.Shed, target, person string) Result {
 				c.Status = Unapproved
 			default:
 				c.Want, c.Pack, c.Status = want(t), pack, judge(c, t)
-				if !inPack && c.Status != WrongSource {
+				if known && !inPack && c.Status != WrongSource {
 					c.Status = NotInPack
 				}
 			}
