@@ -89,7 +89,7 @@ func TestServiceScript(t *testing.T) {
 	if runtime.GOARCH == "arm64" {
 		arch = "arm64"
 	}
-	srv := served(t, map[string][]byte{"orders/1.2.0/orders-darwin-" + arch: []byte("#!/bin/sh\necho \"$@\" >> \"$LOG\"\n")})
+	srv := served(t, map[string][]byte{"orders/1.2.0/orders-darwin-" + arch: []byte("#!/bin/sh\necho \"$@\" >> \"$LOG\"\necho \"$@\"\n[ -z \"$REFUSE\" ] || { echo \"a-user: not running: $REFUSE\"; exit 1; }\n")})
 	bin, state, settings, dir := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	log := filepath.Join(dir, "orders.log")
 	env := []string{"TOOLSHED_STATE=" + state, "TOOLSHED_SETTINGS=" + settings, "LOG=" + log}
@@ -109,12 +109,21 @@ func TestServiceScript(t *testing.T) {
 	if b, _ := os.ReadFile(conf); !strings.Contains(string(b), "address: https://a.example.com") {
 		t.Errorf("settings %q", b)
 	}
-	run(t, script(t, with("{settings: {readers: {orders: {address: https://a.example.com}}}}"), name, srv.URL), env...)
-	if calls() != "install --all-users\n" {
-		t.Errorf("nothing changed, yet it was asked %q", calls())
+	// Nothing changed: install runs again all the same, so a session that
+	// lost the service gets it back, and what it says is the output.
+	out = run(t, script(t, with("{settings: {readers: {orders: {address: https://a.example.com}}}}"), name, srv.URL), env...)
+	if calls() != "install --all-users\ninstall --all-users\n" || !strings.Contains(out, "orders: install --all-users") {
+		t.Errorf("a quiet run must install again and show its words: %s, asked %q", out, calls())
+	}
+	// An install that fails says why, and the run fails.
+	refused := exec.Command(macBash(), script(t, with("{settings: {readers: {orders: {address: https://a.example.com}}}}"), name, srv.URL))
+	refused.Env = append(append(os.Environ(), env...), "REFUSE=launchd dropped it")
+	b, err := refused.CombinedOutput()
+	if err == nil || !strings.Contains(string(b), "orders failed to start") || !strings.Contains(string(b), "orders: a-user: not running: launchd dropped it") {
+		t.Errorf("a refused install must fail with its reason: %v: %s", err, b)
 	}
 	run(t, script(t, with("{settings: {readers: {orders: {address: https://b.example.com}}}}"), name, srv.URL), env...)
-	if b, _ := os.ReadFile(conf); !strings.Contains(string(b), "b.example.com") || strings.Count(calls(), "install --all-users") != 2 {
+	if b, _ := os.ReadFile(conf); !strings.Contains(string(b), "b.example.com") || strings.Count(calls(), "install --all-users") != 4 {
 		t.Errorf("new settings start it again: %q, asked %q", b, calls())
 	}
 	out = run(t, script(t, base, name, srv.URL), env...)
@@ -126,7 +135,7 @@ func TestServiceScript(t *testing.T) {
 	}
 	run(t, script(t, with("{settings: {x: 1}}"), name, srv.URL), env...)
 	path := script(t, with("{settings: {x: 1}}"), name, srv.URL)
-	b, _ := os.ReadFile(path)
+	b, _ = os.ReadFile(path)
 	os.WriteFile(path, bytes.Replace(b, []byte("TOOLS=('orders=1.2.0')"), []byte("TOOLS=()"), 1), 0o755)
 	out = run(t, path, env...)
 	if !strings.Contains(out, "orders removed") || !strings.HasSuffix(calls(), "uninstall --all-users\n") {

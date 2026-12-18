@@ -13,6 +13,10 @@ SETTINGS=${TOOLSHED_SETTINGS:-/Library/Application Support}
 # A tool's mark holds its version, and " service" once it runs for every
 # person: it reads $SETTINGS/<name>/<name>.yaml, and starts and stops
 # with `<name> install --all-users` and `<name> uninstall --all-users`.
+# Install runs on every run, not only after a change: it leaves a run of
+# the current build alone, starts the service for anyone it stopped for,
+# and prints for each person whether it runs. Its words are this script's
+# output, so a machine that is silent says why in device management.
 service_of() {
   for s in ${SERVICES[@]+"${SERVICES[@]}"}; do
     if [ "${s%%=*}" = "$1" ]; then echo "${s#*=}"; return 0; fi
@@ -27,7 +31,6 @@ for t in ${TOOLS[@]+"${TOOLS[@]}"}; do
   name=${t%%=*} version=${t#*=}
   want="$want$name "
   have=$(cat "$STATE/$PACK/$name" 2>/dev/null)
-  fresh=0
   if [ -x "$BIN/$name" ] && [ "${have% service}" = "$version" ]; then
     echo "toolshed: $PACK: $name $version current"
   else
@@ -38,7 +41,6 @@ for t in ${TOOLS[@]+"${TOOLS[@]}"}; do
        (cd "$tmp" && grep " \*\?$file\$" SHA256SUMS | shasum -a 256 -c - >/dev/null) &&
        install -m 0755 "$tmp/$file" "$BIN/$name"; then
       echo "toolshed: $PACK: $name $version installed"
-      fresh=1
     else
       echo "toolshed: $PACK: $name $version failed: not served or checksum differs"
       status=1
@@ -52,16 +54,16 @@ for t in ${TOOLS[@]+"${TOOLS[@]}"}; do
   if settings=$(service_of "$name"); then
     svc=" service"
     body=$(printf %s "$settings" | base64 -D)
-    if [ $fresh = 1 ] || [ "$have" != "$version service" ] || [ "$(cat "$conf" 2>/dev/null)" != "$body" ]; then
+    if [ "$(cat "$conf" 2>/dev/null)" != "$body" ]; then
       mkdir -p "$SETTINGS/$name" && printf '%s\n' "$body" > "$conf" && chmod 644 "$conf"
-      if "$BIN/$name" install --all-users >/dev/null; then
-        echo "toolshed: $PACK: $name runs for every person"
-      else
-        echo "toolshed: $PACK: $name failed to start for every person"
-        status=1
-        svc=""
-      fi
     fi
+    if said=$("$BIN/$name" install --all-users 2>&1); then
+      echo "toolshed: $PACK: $name runs for every person"
+    else
+      echo "toolshed: $PACK: $name failed to start for every person"
+      status=1
+    fi
+    [ -z "$said" ] || printf '%s\n' "$said" | sed "s/^/toolshed: $PACK: $name: /"
   else
     case "$have" in *" service")
       "$BIN/$name" uninstall --all-users >/dev/null 2>&1

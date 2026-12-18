@@ -85,9 +85,13 @@ one of everything.
   installer writes the settings as `<name>/<name>.yaml` in the machine's
   settings folder (`/Library/Application Support` on a Mac,
   `%ProgramData%` on Windows), then runs `<name> install --all-users` as
-  an administrator, after an install or update or when the settings
-  change. Installing it again must stop the copy that runs and start the
-  new build. Windows will not write over a program while it runs, so
+  an administrator: on a Mac on every run, elsewhere after an install or
+  update or when the settings change. Installing it again must stop a
+  copy of an older build and start the new one, leave a run of the
+  current build alone, and start it for anyone it is not running for. On
+  a Mac it prints, for each person signed in, whether it runs, and fails
+  with the reason when it does not; those lines are the pack script's
+  output, so device management shows why a machine is silent. Windows will not write over a program while it runs, so
   the Windows remediation renames the running copy aside first, places
   the new build, and stamps its creation time. Windows keeps reporting
   a renamed program under the name it started from, so a run of an old
