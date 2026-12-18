@@ -104,8 +104,13 @@ one of everything.
   neither is everyone. A ring of a group, such as the developers, is how
   a tool reaches only them: a laptop renderer assigns the ring to the
   group, and a session or sandbox holds it for the group's members, read
-  from the directory `TOOLSHED_DIRECTORY` names. Without one, Toolshed
-  refuses a session's packs rather than hand a group's pack to everyone.
+  from the directory `TOOLSHED_DIRECTORY` names. A machine's view, its
+  list, and the installs view hold each laptop to the packs its person's
+  groups give, read the same way; when the directory cannot be read, the
+  machine says so in `packsError` and is judged against the shed alone.
+  Without a directory, Toolshed refuses a session's packs rather than
+  hand a group's pack to everyone, and counts a laptop in every group
+  ring, since the laptop renderer assigns that ring to the group.
 - A **person's pack** names `person`: the one pack of that person's own
   tools and skills, even ones no one else uses. Its one ring names that
   person alone, and each person has at most one.
@@ -146,7 +151,7 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | --- | --- |
 | `DATABASE_URL` | Toolshed's own Postgres database. Required. |
 | `DATABASE_AUTH` | `password` (the default), or `azure` to sign in as the pod's workload identity. |
-| `TOOLSHED_DIRECTORY` | Where rings' groups are read for sessions and sandboxes: `entra`, as the pod's workload identity, which holds Graph's `User.Read.All` and `GroupMember.Read.All`. Empty reads none. |
+| `TOOLSHED_DIRECTORY` | Where rings' groups are read for sessions, sandboxes, and the machines that report: `entra`, as the pod's workload identity, which holds Graph's `User.Read.All` and `GroupMember.Read.All`. Empty reads none. |
 | `PUBLIC_URL` | The hub's origin. The device door checks each post's audience against it. |
 | `TOOLSHED_SHED_FILE` | The shed file. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change; a change that does not parse keeps the last good shed. |
 | `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |

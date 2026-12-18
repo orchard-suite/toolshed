@@ -2,8 +2,6 @@ package machines
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -41,22 +39,9 @@ func (m *Machines) PacksFor(ctx context.Context, person, target string) (PersonP
 		return PersonPacks{}, AskError("target is one of " + strings.Join(shed.Targets, ", "))
 	}
 	s := m.Sheds.Current()
-	var member map[string]bool
-	if groups := s.Groups(target); len(groups) > 0 {
-		if m.Members == nil {
-			if target != shed.Laptop {
-				return PersonPacks{}, errors.New("the shed's rings name groups, and this Toolshed reads no directory: set TOOLSHED_DIRECTORY")
-			}
-		} else {
-			in, err := m.Members(ctx, person, groups)
-			if err != nil {
-				return PersonPacks{}, fmt.Errorf("read the person's groups: %w", err)
-			}
-			member = map[string]bool{}
-			for _, g := range in {
-				member[strings.ToLower(g)] = true
-			}
-		}
+	member, err := m.rings(s, target).member(ctx, person)
+	if err != nil {
+		return PersonPacks{}, err
 	}
 	return PersonPacks{Person: person, Target: target, ShedDigest: s.Digest, Packs: s.Holds(target, person, member)}, nil
 }

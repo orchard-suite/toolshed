@@ -74,7 +74,7 @@ func (m *Machines) one(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, r, http.StatusInternalServerError, api.Internal, "", nil)
 		return
 	}
-	d, err := m.Judge(mc, compare.Status(q.Get("status")), limit)
+	d, err := m.Judge(r.Context(), mc, compare.Status(q.Get("status")), limit)
 	if err != nil {
 		api.Fail(w, r, http.StatusBadRequest, api.Invalid, err.Error()+".", nil)
 		return

@@ -116,10 +116,11 @@ func (m *Machines) toolMachines(ctx context.Context, a machinesArgs) (any, error
 		ScannedAt string                 `json:"scannedAt"`
 		Packs     []shed.Assigned        `json:"packs"`
 		Counts    map[compare.Status]int `json:"counts"`
+		PacksErr  string                 `json:"packsError,omitempty"`
 	}
 	out := page[brief]{Items: []brief{}}
 	for _, s := range items {
-		out.Items = append(out.Items, brief{ID: s.ID, Name: s.Name, Person: s.Person, OS: s.OS, ScannedAt: s.ScannedAt.Format("2006-01-02T15:04:05Z"), Packs: s.Packs, Counts: s.Counts})
+		out.Items = append(out.Items, brief{ID: s.ID, Name: s.Name, Person: s.Person, OS: s.OS, ScannedAt: s.ScannedAt.Format("2006-01-02T15:04:05Z"), Packs: s.Packs, Counts: s.Counts, PacksErr: s.PacksError})
 	}
 	if last != "" {
 		out.Next = *api.Cursor(last)
@@ -150,7 +151,7 @@ func (m *Machines) toolMachine(ctx context.Context, a machineArgs) (any, error) 
 		}
 		return nil, fmt.Errorf("%d machines are named %q: %v; name one by id", len(found), a.Machine, ids)
 	}
-	d, err := m.Judge(found[0], compare.Status(a.Status), limit)
+	d, err := m.Judge(ctx, found[0], compare.Status(a.Status), limit)
 	if err != nil {
 		return nil, err
 	}

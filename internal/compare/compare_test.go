@@ -54,7 +54,8 @@ func TestMachine(t *testing.T) {
 		Skills:     []reader.Skill{{Harness: "claude_code", Name: "deploy", Digest: "sha256:aa"}},
 		MCPServers: []reader.MCPServer{{Harness: "claude_code", Name: "catalog", Transport: "http", Host: "catalog.example.com", Scope: "managed"}},
 	}
-	res := Machine(rep, testShed(t), shed.Laptop, "a@example.com")
+	sh := testShed(t)
+	res := Machine(rep, sh, sh.For(shed.Laptop, "a@example.com", nil))
 	if len(res.Packs) != 1 || res.Packs[0].Pack != "laptop" {
 		t.Fatalf("packs %+v", res.Packs)
 	}
@@ -91,9 +92,24 @@ func TestMachine(t *testing.T) {
 	}
 }
 
+func TestAMachineWhosePacksAreUnreadIsJudgedOnTheShedAlone(t *testing.T) {
+	rep := reader.Report{
+		Apps:    []reader.App{{Name: "claude", Kind: "cli", Version: "2.1.0", Via: "native"}},
+		Plugins: []reader.Plugin{{Harness: "claude_code", Name: "stray", Marketplace: "fork", Version: "0.1.0", Scope: "user"}},
+	}
+	res := Unassigned(rep, testShed(t))
+	got := map[string]Status{}
+	for _, r := range res.Rows {
+		got[r.Kind+"/"+r.Name] = r.Status
+	}
+	if len(res.Packs) != 0 || len(res.Rows) != 2 || got["cli/claude"] != OK || got["plugin/stray"] != Unapproved {
+		t.Errorf("with no packs known, nothing is missing or outside a pack: %+v", res)
+	}
+}
+
 func TestNoShedMakesEverythingUnapproved(t *testing.T) {
 	rep := reader.Report{Plugins: []reader.Plugin{{Harness: "claude_code", Name: "a", Marketplace: "m"}, {Harness: "claude_code", Name: "a", Marketplace: "m", Scope: "project"}}}
-	res := Machine(rep, shed.Empty(), shed.Laptop, "a@example.com")
+	res := Machine(rep, shed.Empty(), nil)
 	if len(res.Rows) != 2 || res.Rows[0].Status != Unapproved || res.Rows[1].Status != Duplicate {
 		t.Errorf("rows %+v", res.Rows)
 	}

@@ -42,6 +42,10 @@ type Summary struct {
 	OS     string                 `json:"os"`
 	Packs  []shed.Assigned        `json:"packs"`
 	Counts map[compare.Status]int `json:"counts"`
+	// PacksError says why the machine's packs could not be read. Its
+	// rows are then judged against the shed alone: none is missing or
+	// outside a pack.
+	PacksError string `json:"packsError,omitempty"`
 }
 
 // Detail is one machine set against its packs.
@@ -50,6 +54,10 @@ type Detail struct {
 	OS         string `json:"os"`
 	ShedDigest string `json:"shedDigest"`
 	compare.Result
+	// PacksError says why the machine's packs could not be read. Its
+	// rows are then judged against the shed alone: none is missing or
+	// outside a pack.
+	PacksError string `json:"packsError,omitempty"`
 	// More is how many rows a status filter or a limit left out.
 	More int `json:"more,omitempty"`
 }
@@ -60,6 +68,9 @@ type Holder struct {
 	Name    string `json:"machineName"`
 	Person  string `json:"person"`
 	compare.Row
+	// PacksError says why the machine's packs could not be read, and the
+	// copy was judged against the shed alone.
+	PacksError string `json:"packsError,omitempty"`
 }
 
 // ListQuery narrows a list of machines.
@@ -91,7 +102,7 @@ func (m *Machines) List(ctx context.Context, q ListQuery) ([]Summary, string, er
 	if !ValidStatus(q.Status) {
 		return nil, "", ErrBadStatus
 	}
-	sh := m.Sheds.Current()
+	held := m.rings(m.Sheds.Current(), Target)
 	var out []Summary
 	after := q.After
 	for len(out) < q.Limit {
@@ -101,11 +112,11 @@ func (m *Machines) List(ctx context.Context, q ListQuery) ([]Summary, string, er
 		}
 		for _, mc := range page {
 			after = mc.ID
-			res := compare.Machine(mc.Report, sh, Target, mc.Person)
+			res, packsErr := held.judge(ctx, mc)
 			if q.Status != "" && res.Counts[q.Status] == 0 {
 				continue
 			}
-			out = append(out, Summary{Machine: mc, OS: mc.Report.OS, Packs: res.Packs, Counts: res.Counts})
+			out = append(out, Summary{Machine: mc, OS: mc.Report.OS, Packs: res.Packs, Counts: res.Counts, PacksError: packsErr})
 			if len(out) == q.Limit {
 				return out, mc.ID, nil
 			}
@@ -137,13 +148,13 @@ func (m *Machines) Find(ctx context.Context, ref string) ([]Machine, error) {
 
 // Judge sets one machine against its packs, keeping only rows of status
 // when one is named, and at most limit rows.
-func (m *Machines) Judge(mc Machine, status compare.Status, limit int) (Detail, error) {
+func (m *Machines) Judge(ctx context.Context, mc Machine, status compare.Status, limit int) (Detail, error) {
 	if !ValidStatus(status) {
 		return Detail{}, ErrBadStatus
 	}
 	sh := m.Sheds.Current()
-	res := compare.Machine(mc.Report, sh, Target, mc.Person)
-	d := Detail{Machine: mc, OS: mc.Report.OS, ShedDigest: sh.Digest, Result: res}
+	res, packsErr := m.rings(sh, Target).judge(ctx, mc)
+	d := Detail{Machine: mc, OS: mc.Report.OS, ShedDigest: sh.Digest, Result: res, PacksError: packsErr}
 	if status != "" {
 		kept := []compare.Row{}
 		for _, r := range res.Rows {
@@ -210,12 +221,13 @@ func (m *Machines) Holders(ctx context.Context, q HoldersQuery) ([]Holder, strin
 	if err != nil {
 		return nil, "", err
 	}
-	sh := m.Sheds.Current()
+	held := m.rings(m.Sheds.Current(), Target)
 	out := []Holder{}
 	for _, mc := range page {
-		for _, r := range compare.Machine(mc.Report, sh, Target, mc.Person).Rows {
+		res, packsErr := held.judge(ctx, mc)
+		for _, r := range res.Rows {
 			if r.Kind == q.Kind && strings.EqualFold(r.Name, q.Name) && (q.Harness == "" || r.Harness == q.Harness) && r.Status != compare.Missing {
-				out = append(out, Holder{Machine: mc.ID, Name: mc.Name, Person: mc.Person, Row: r})
+				out = append(out, Holder{Machine: mc.ID, Name: mc.Name, Person: mc.Person, Row: r, PacksError: packsErr})
 			}
 		}
 	}
