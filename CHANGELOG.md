@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.15](https://github.com/orchard-suite/toolshed/compare/v0.0.14...v0.0.15) (2026-12-18)
+
+### Bug Fixes
+
+* **toolshed:** start mac services on every run ([a03a87a](https://github.com/orchard-suite/toolshed/commit/a03a87ad42725c4cd7d2852cd368a6022a150e09))
+
 ## [0.0.14](https://github.com/orchard-suite/toolshed/compare/v0.0.13...v0.0.14) (2026-12-18)
 
 ### Bug Fixes
