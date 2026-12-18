@@ -56,8 +56,9 @@ machine really holds. Toolshed sets that against the estate's shed.
   with no Claude Code command line lacks it: detection says Claude Code
   is not installed and its plugins wait for it, and the laptop is not
   counted as holding the pack.
-  A failure carries Claude Code's own words into Intune: the Windows
-  remediation's errors and the next detection's `lacks` line.
+  A failure carries its reason into Intune: every failure the Windows
+  remediation meets goes to its errors, which Intune keeps, as well as
+  the next detection's `lacks` line.
 
 Owed, on the suite's roadmap: intake that checks each source's proof and
 re-signs, renderers for a configuration tool and the sandbox base image,
@@ -85,9 +86,13 @@ one of everything.
   settings folder (`/Library/Application Support` on a Mac,
   `%ProgramData%` on Windows), then runs `<name> install --all-users` as
   an administrator, after an install or update or when the settings
-  change. When the pack drops the service or the tool, it runs `<name>
-  uninstall --all-users` and removes the settings. A tool that is a
-  service keeps that contract; Tender does.
+  change. Installing it again must stop the copy that runs and start the
+  new build. Windows will not write over a program while it runs, so
+  the Windows remediation renames the running copy aside first and
+  deletes it on a later run; a Mac's install writes a new file, so the
+  running copy is never written over. When the pack drops the service or
+  the tool, it runs `<name> uninstall --all-users` and removes the
+  settings. A tool that is a service keeps that contract; Tender does.
 - A **pack** names its `targets`: `laptop` for a person's own machine,
   `host` for a headless agent host, `sandbox` for the sandbox base image,
   `session` for a hosted agent session such as Sprout's. A sandbox pack's

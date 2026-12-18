@@ -194,3 +194,41 @@ func TestServiceWindows(t *testing.T) {
 const windowsStandIns = `function Get-CimInstance { [pscustomobject]@{ UserName = $null } }
 function Copy-Item { param([switch]$Force, $Path, $Destination) Microsoft.PowerShell.Management\Copy-Item -Force:$Force $Path $Destination; chmod +x $Destination }
 `
+
+// TestServiceUpdateMac puts a new build of a service in place on a Mac
+// and starts it again on that build: install writes a new file, so the
+// copy that runs is never written over.
+func TestServiceUpdateMac(t *testing.T) {
+	needUnix(t)
+	if runtime.GOOS != "darwin" {
+		t.Skip("uname -m names the Mac's architecture only on a Mac")
+	}
+	arch := "amd64"
+	if runtime.GOARCH == "arm64" {
+		arch = "arm64"
+	}
+	build := func(v string) []byte { return []byte("#!/bin/sh\necho \"" + v + " $@\" >> \"$LOG\"\n") }
+	srv := served(t, map[string][]byte{
+		"orders/1.2.0/orders-darwin-" + arch: build("1.2.0"),
+		"orders/1.3.0/orders-darwin-" + arch: build("1.3.0"),
+	})
+	bin, state, settings, dir := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	log := filepath.Join(dir, "orders.log")
+	env := []string{"TOOLSHED_STATE=" + state, "TOOLSHED_SETTINGS=" + settings, "LOG=" + log}
+	base := strings.Replace(shedText, "    tools: [orders, drafts]\n", "    tools: [orders]\n", 1)
+	base = strings.Replace(base, "    served: https://served.example.com/generic/\n", "    served: https://served.example.com/generic/\n    macBin: "+bin+"\n", 1)
+	at := func(v string) string {
+		return strings.Replace(base, "version: 1.2.0}", "version: "+v+", service: {settings: {x: 1}}}", 1)
+	}
+	name := "Toolshed | Platform's tools | command lines (macOS)"
+	run(t, script(t, at("1.2.0"), name, srv.URL), env...)
+	before, _ := os.Stat(filepath.Join(bin, "orders"))
+	run(t, script(t, at("1.3.0"), name, srv.URL), env...)
+	after, _ := os.Stat(filepath.Join(bin, "orders"))
+	if b, _ := os.ReadFile(log); string(b) != "1.2.0 install --all-users\n1.3.0 install --all-users\n" {
+		t.Errorf("the service starts again on the new build: %q", b)
+	}
+	if os.SameFile(before, after) {
+		t.Error("the new build is a new file, so the one that runs is not written over")
+	}
+}
