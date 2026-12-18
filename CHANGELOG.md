@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.12](https://github.com/orchard-suite/toolshed/compare/v0.0.11...v0.0.12) (2026-12-18)
+
+### Bug Fixes
+
+* **toolshed:** hold machines to their person's groups ([3cbba29](https://github.com/orchard-suite/toolshed/commit/3cbba2907e131a8be38c347ef4c6fcf8123b6162))
+* **toolshed:** update a running service on windows ([6e11fa6](https://github.com/orchard-suite/toolshed/commit/6e11fa65a9d4fb1ee4ca9e819e91d031ce3c9d7b))
+
 ## [0.0.11](https://github.com/orchard-suite/toolshed/compare/v0.0.10...v0.0.11) (2026-12-17)
 
 ### Features
