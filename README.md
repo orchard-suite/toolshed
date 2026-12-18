@@ -89,11 +89,16 @@ one of everything.
   change. Installing it again must stop the copy that runs and start the
   new build. Windows will not write over a program while it runs, so
   the Windows remediation renames the running copy aside first, places
-  the new build, then ends every process that runs the old build (by
-  its old name or the one it was set aside under) and deletes the copy.
-  This holds for every command line, not only a service. Detection
-  reports a tool whose set-aside copy is still on the machine, so a run
-  left behind is ended on the next remediation. A Mac's install writes a
+  the new build, and stamps its creation time. Windows keeps reporting
+  a renamed program under the name it started from, so a run of an old
+  build reads as the placed file too; what tells it apart is that it
+  started before the placed file was put in place (the later of the
+  file's creation and write times). The remediation ends those runs,
+  leaves a run of the current build alone, and deletes the set-aside
+  copies. This holds for every command line, not only a service.
+  Detection reports a tool with an old run alive or a set-aside copy on
+  the machine, so a machine left that way is cleaned on the next
+  remediation. A Mac's install writes a
   new file, so the running copy is never written over or renamed. When the pack drops the service or
   the tool, it runs `<name> uninstall --all-users` and removes the
   settings. A tool that is a service keeps that contract; Tender does.

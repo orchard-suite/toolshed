@@ -35,25 +35,41 @@ function Get-Aside($Tool) {
   @(Get-ChildItem -Force -File $Bin -Filter ".$Tool.*.old" -ErrorAction SilentlyContinue)
 }
 
-# Get-Running is the ids of the processes whose program is one of a
-# command line's set-aside copies, and with -Placed also the command line
-# itself. A copy renamed while it ran keeps running under its new name,
-# where nothing that looks for the command line by its own name finds it.
-function Get-Running($Tool, [switch]$Placed) {
+# Get-Placed is when the command line's file was put in place. Windows
+# keeps reporting a program renamed while it runs under the name it was
+# started from, so a run of an old build and a run of the current one
+# both read as the placed file; only when each started tells them apart.
+# Set-Exe stamps the file's creation time as it places it, since NTFS
+# hands a file made under a name just renamed away the old file's
+# creation time. A file placed before that stamp has its download's
+# write time, which Copy-Item keeps, so the later of the two holds.
+function Get-Placed($Tool) {
+  $f = Get-Item -Force -LiteralPath (Join-Path $Bin "$Tool.exe") -ErrorAction SilentlyContinue
+  if (-not $f) { return $null }
+  @($f.CreationTimeUtc, $f.LastWriteTimeUtc) | Sort-Object | Select-Object -Last 1
+}
+
+# Get-Running is the ids of the processes that run an old build of a
+# command line: its program is the placed file or a set-aside copy, and
+# it started before the placed file was put in place. With -All it is
+# every process that runs the command line, whenever it started.
+function Get-Running($Tool, [switch]$All) {
   $exe = Join-Path $Bin "$Tool.exe"
   $dir = $Bin.TrimEnd('\', '/')
+  $at = if ($All) { $null } else { Get-Placed $Tool }
   @(Get-CimInstance Win32_Process | Where-Object {
       $p = "$($_.ExecutablePath)"
-      $p -and (($Placed -and $p -eq $exe) -or ([IO.Path]::GetDirectoryName($p) -eq $dir -and [IO.Path]::GetFileName($p) -like ".$Tool.*.old"))
+      $ours = $p -and ($p -eq $exe -or ([IO.Path]::GetDirectoryName($p) -eq $dir -and [IO.Path]::GetFileName($p) -like ".$Tool.*.old"))
+      $ours -and ($All -or -not $at -or ($_.CreationDate -and ([datetime]$_.CreationDate).ToUniversalTime() -lt $at))
     } | ForEach-Object { $_.ProcessId })
 }
 
-# Clear-Aside ends the processes it is given and every run of a command
-# line's set-aside copies, then deletes the copies. This script owns
-# what it set aside: a copy left running holds its file, and runs an
-# old build beside the new one.
-function Clear-Aside($Tool, $Ids = @()) {
-  foreach ($id in (@($Ids) + @(Get-Running $Tool) | Where-Object { $_ } | Select-Object -Unique)) {
+# Clear-Aside ends every run of an old build of a command line, or with
+# -All every run of it, then deletes its set-aside copies. This script
+# owns what it set aside: a run left behind holds its copy's file, and
+# runs an old build beside the new one.
+function Clear-Aside($Tool, [switch]$All) {
+  foreach ($id in Get-Running $Tool -All:$All) {
     Stop-Process -Force -Id $id -ErrorAction SilentlyContinue
   }
   foreach ($f in Get-Aside $Tool) {
@@ -67,10 +83,9 @@ function Clear-Aside($Tool, $Ids = @()) {
 # Set-Exe puts a new build of a command line in place. Windows refuses
 # to write over a program while it runs, a service's above all, but lets
 # it be renamed: the running copy is set aside, and put back if the new
-# one cannot be placed. Once the new build is in place, every run of the
-# old one ends and its copy goes.
+# one cannot be placed. Once the new build is in place, every run of an
+# old one ends and its copy goes; a run of the new build is left alone.
 function Set-Exe($Source, $Placed, $Tool) {
-  $running = Get-Running $Tool -Placed
   $aside = $null
   if (Test-Path -LiteralPath $Placed) {
     $aside = Join-Path $Bin ".$Tool.$([guid]::NewGuid().ToString('N')).old"
@@ -81,7 +96,8 @@ function Set-Exe($Source, $Placed, $Tool) {
     if ($aside) { Move-Item -Force -LiteralPath $aside -Destination $Placed }
     throw
   }
-  Clear-Aside $Tool $running
+  (Get-Item -Force -LiteralPath $Placed).CreationTimeUtc = [datetime]::UtcNow
+  Clear-Aside $Tool
 }
 
 function Get-Served($Tool, $Release, $File, $Into) {
@@ -174,6 +190,11 @@ foreach ($t in $Tools) {
     $script:Lacks += "$name old copies ($($left.Count))"
     if ($Fix) { Say-Failed "$name old copies could not be ended and deleted: $($left.Name -join ', ')" }
   }
+  $old = Get-Running $name
+  if ($old.Count -gt 0) {
+    $script:Lacks += "$name old runs ($($old.Count))"
+    if ($Fix) { Say-Failed "$name old runs could not be ended: $($old -join ', ')" }
+  }
   if (-not ((Test-Path $exe) -and ($have -replace ' service$', '') -eq $version)) {
     if (-not $Fix) { $script:Lacks += "$name $version"; continue }
     $tmp = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
@@ -225,7 +246,7 @@ foreach ($m in Get-ChildItem -File $State -ErrorAction SilentlyContinue) {
       try { & $gone uninstall --all-users | Out-Null } catch {}
       Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $env:ProgramData "$($m.Name)\$($m.Name).yaml")
     }
-    Clear-Aside $m.Name (Get-Running $m.Name -Placed)
+    Clear-Aside $m.Name -All
     Remove-Item -Force -ErrorAction SilentlyContinue $gone
   }
   Write-Output "toolshed: ${Pack}: $($m.Name) removed"

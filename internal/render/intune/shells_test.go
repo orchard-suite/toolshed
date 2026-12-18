@@ -191,15 +191,20 @@ func TestServiceWindows(t *testing.T) {
 
 // windowsStandIns stand in for what only Windows has: the signed-in
 // person, a copy that leaves a program runnable, and the processes that
-// run: one line each in the file $env:PROCS, "<id>\t<program>", empty
-// when it is unset. A process ended is written to "$env:PROCS.stopped".
+// run: one line each in the file $env:PROCS, empty when it is unset, as
+// "<id>\t<program>\t<started, UTC>\t<file it runs from>". Windows keeps
+// reporting a program under the name it started from, so a rename moves
+// only the last field. A process ended is written to "$env:PROCS.stopped".
 const windowsStandIns = `function Get-CimInstance { param($ClassName)
   if ($ClassName -ne 'Win32_Process') { return [pscustomobject]@{ UserName = $null } }
-  foreach ($l in (Get-Procs)) { $id, $p = $l -split "` + "`" + `t", 2; [pscustomobject]@{ ProcessId = [int]$id; ExecutablePath = $p } }
+  foreach ($l in (Get-Procs)) {
+    $f = $l -split "` + "`" + `t"
+    [pscustomobject]@{ ProcessId = [int]$f[0]; ExecutablePath = $f[1]; CreationDate = [datetime]::Parse($f[2], [cultureinfo]::InvariantCulture, 'AdjustToUniversal,AssumeUniversal') }
+  }
 }
 function Get-Procs { if ($env:PROCS -and (Test-Path $env:PROCS)) { [IO.File]::ReadAllLines($env:PROCS) } }
 function Stop-Process { [CmdletBinding()] param([switch]$Force, $Id)
-  [IO.File]::WriteAllLines($env:PROCS, [string[]]@(Get-Procs | Where-Object { ($_ -split "` + "`" + `t", 2)[0] -ne "$Id" }))
+  [IO.File]::WriteAllLines($env:PROCS, [string[]]@(Get-Procs | Where-Object { ($_ -split "` + "`" + `t")[0] -ne "$Id" }))
   Add-Content "$env:PROCS.stopped" "$Id"
 }
 function Copy-Item { param([switch]$Force, $Path, $Destination) Microsoft.PowerShell.Management\Copy-Item -Force:$Force $Path $Destination; chmod +x $Destination }
