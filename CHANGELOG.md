@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.13](https://github.com/orchard-suite/toolshed/compare/v0.0.12...v0.0.13) (2026-12-18)
+
+### Bug Fixes
+
+* **toolshed:** end old builds set aside on windows ([663d57f](https://github.com/orchard-suite/toolshed/commit/663d57fd040f4e1ab80eb4693882c35c9c5a129c))
+
 ## [0.0.12](https://github.com/orchard-suite/toolshed/compare/v0.0.11...v0.0.12) (2026-12-18)
 
 ### Bug Fixes
