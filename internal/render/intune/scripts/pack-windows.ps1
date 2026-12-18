@@ -30,18 +30,47 @@ function Say-Failed($What) {
   if ($Fix) { [Console]::Error.WriteLine("toolshed: ${Pack}: $What") }
 }
 
-# Clear-Aside deletes the copies of a command line set aside while they
-# ran. One still running stays until a later run.
-function Clear-Aside($Tool) {
-  Get-ChildItem -Force -File $Bin -Filter ".$Tool.*.old" -ErrorAction SilentlyContinue |
-    ForEach-Object { Remove-Item -Force -ErrorAction SilentlyContinue $_.FullName }
+# A command line's set-aside copies are `.<name>.<guid>.old` in $Bin.
+function Get-Aside($Tool) {
+  @(Get-ChildItem -Force -File $Bin -Filter ".$Tool.*.old" -ErrorAction SilentlyContinue)
+}
+
+# Get-Running is the ids of the processes whose program is one of a
+# command line's set-aside copies, and with -Placed also the command line
+# itself. A copy renamed while it ran keeps running under its new name,
+# where nothing that looks for the command line by its own name finds it.
+function Get-Running($Tool, [switch]$Placed) {
+  $exe = Join-Path $Bin "$Tool.exe"
+  $dir = $Bin.TrimEnd('\', '/')
+  @(Get-CimInstance Win32_Process | Where-Object {
+      $p = "$($_.ExecutablePath)"
+      $p -and (($Placed -and $p -eq $exe) -or ([IO.Path]::GetDirectoryName($p) -eq $dir -and [IO.Path]::GetFileName($p) -like ".$Tool.*.old"))
+    } | ForEach-Object { $_.ProcessId })
+}
+
+# Clear-Aside ends the processes it is given and every run of a command
+# line's set-aside copies, then deletes the copies. This script owns
+# what it set aside: a copy left running holds its file, and runs an
+# old build beside the new one.
+function Clear-Aside($Tool, $Ids = @()) {
+  foreach ($id in (@($Ids) + @(Get-Running $Tool) | Where-Object { $_ } | Select-Object -Unique)) {
+    Stop-Process -Force -Id $id -ErrorAction SilentlyContinue
+  }
+  foreach ($f in Get-Aside $Tool) {
+    for ($i = 0; $i -lt 10 -and (Test-Path -LiteralPath $f.FullName); $i++) {
+      Remove-Item -Force -ErrorAction SilentlyContinue $f.FullName
+      if (Test-Path -LiteralPath $f.FullName) { Start-Sleep -Milliseconds 500 }
+    }
+  }
 }
 
 # Set-Exe puts a new build of a command line in place. Windows refuses
 # to write over a program while it runs, a service's above all, but lets
 # it be renamed: the running copy is set aside, and put back if the new
-# one cannot be placed.
+# one cannot be placed. Once the new build is in place, every run of the
+# old one ends and its copy goes.
 function Set-Exe($Source, $Placed, $Tool) {
+  $running = Get-Running $Tool -Placed
   $aside = $null
   if (Test-Path -LiteralPath $Placed) {
     $aside = Join-Path $Bin ".$Tool.$([guid]::NewGuid().ToString('N')).old"
@@ -52,6 +81,7 @@ function Set-Exe($Source, $Placed, $Tool) {
     if ($aside) { Move-Item -Force -LiteralPath $aside -Destination $Placed }
     throw
   }
+  Clear-Aside $Tool $running
 }
 
 function Get-Served($Tool, $Release, $File, $Into) {
@@ -139,6 +169,11 @@ foreach ($t in $Tools) {
   $have = "$(Get-Content -Raw $mark -ErrorAction SilentlyContinue)"
   $fresh = $false
   if ($Fix) { Clear-Aside $name }
+  $left = Get-Aside $name
+  if ($left.Count -gt 0) {
+    $script:Lacks += "$name old copies ($($left.Count))"
+    if ($Fix) { Say-Failed "$name old copies could not be ended and deleted: $($left.Name -join ', ')" }
+  }
   if (-not ((Test-Path $exe) -and ($have -replace ' service$', '') -eq $version)) {
     if (-not $Fix) { $script:Lacks += "$name $version"; continue }
     $tmp = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
@@ -169,7 +204,6 @@ foreach ($t in $Tools) {
       } catch { $why = $_.Exception.Message }
       if (-not $why) { Write-Output "toolshed: ${Pack}: $name runs for every person" }
       else { $script:Lacks += "$name for every person"; Say-Failed "$name failed to start for every person: $why"; $svc = '' }
-      Clear-Aside $name
     }
   } elseif ($have -like '* service') {
     if (-not $Fix) { $script:Lacks += "stop $name"; continue }
@@ -191,6 +225,7 @@ foreach ($m in Get-ChildItem -File $State -ErrorAction SilentlyContinue) {
       try { & $gone uninstall --all-users | Out-Null } catch {}
       Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $env:ProgramData "$($m.Name)\$($m.Name).yaml")
     }
+    Clear-Aside $m.Name (Get-Running $m.Name -Placed)
     Remove-Item -Force -ErrorAction SilentlyContinue $gone
   }
   Write-Output "toolshed: ${Pack}: $($m.Name) removed"
