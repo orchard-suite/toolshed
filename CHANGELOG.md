@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.16](https://github.com/orchard-suite/toolshed/compare/v0.0.15...v0.0.16) (2026-12-19)
+
+### Features
+
+* **toolshed:** approve mac services in intune ([cb1fafa](https://github.com/orchard-suite/toolshed/commit/cb1fafaa2cdbac9c181043debfdca50c001d591f))
+
 ## [0.0.15](https://github.com/orchard-suite/toolshed/compare/v0.0.14...v0.0.15) (2026-12-18)
 
 ### Bug Fixes
