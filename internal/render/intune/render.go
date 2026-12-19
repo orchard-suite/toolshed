@@ -195,6 +195,7 @@ func policy(s *shed.Shed, in shed.Intune, groups []string) ([]Object, error) {
 
 func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object, []Skipped, error) {
 	var tools, plugins, skills, services, markets []string
+	var macServices []shed.MacService
 	var skipped []Skipped
 	skip := func(t shed.Tool, why string) {
 		skipped = append(skipped, Skipped{Pack: p.Name, Tool: t.ID(), Why: why})
@@ -213,6 +214,9 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 					return nil, nil, fmt.Errorf("tool %s: settings: %w", t.Name, err)
 				}
 				services = append(services, t.Name+"="+base64.StdEncoding.EncodeToString(b))
+				if t.Service.Mac != nil {
+					macServices = append(macServices, *t.Service.Mac)
+				}
 			}
 		case t.Kind == shed.Plugin && t.Harness == shed.ClaudeCode:
 			plugins = append(plugins, t.Name+"@"+t.Marketplace)
@@ -244,6 +248,9 @@ func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object,
 			return nil, nil, err
 		}
 		out = append(out, shell(in.Prefix+" | "+p.Name+" | command lines (macOS)", "toolshed-tools.sh", "system", sh, groups))
+		if len(macServices) > 0 {
+			out = append(out, backgroundServices(in.Prefix+" | "+p.Name+" | background services (macOS)", p.Name, macServices, groups))
+		}
 	}
 	if len(plugins)+len(skills) > 0 {
 		v := with(vars, "PLUGINS", shellList(plugins))

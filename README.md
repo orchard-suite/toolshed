@@ -91,7 +91,12 @@ one of everything.
   current build alone, and start it for anyone it is not running for. On
   a Mac it prints, for each person signed in, whether it runs, and fails
   with the reason when it does not; those lines are the pack script's
-  output, so device management shows why a machine is silent. Windows will not write over a program while it runs, so
+  output, so device management shows why a machine is silent. Newer
+  macOS will not start an all-users LaunchAgent that device management
+  has not approved, so a Mac service names itself:
+  `service: {mac: {label: <LaunchAgent label>, team: <signing Team ID>}}`.
+  Each pack with one gets a background services profile for its groups,
+  with a rule for each label and team. Windows will not write over a program while it runs, so
   the Windows remediation renames the running copy aside first, places
   the new build, and stamps its creation time. Windows keeps reporting
   a renamed program under the name it started from, so a run of an old

@@ -119,6 +119,17 @@ type Tool struct {
 type Service struct {
 	// Settings are the estate's settings, written as that YAML file.
 	Settings map[string]any `yaml:"settings,omitempty" json:"settings,omitempty"`
+	// Mac names the service to macOS, so device management can approve
+	// it as a background item: newer macOS will not start an all-users
+	// LaunchAgent that device management has not approved.
+	Mac *MacService `yaml:"mac,omitempty" json:"mac,omitempty"`
+}
+
+// MacService is how macOS knows a service: the label of its LaunchAgent
+// and the Team ID that signs its program.
+type MacService struct {
+	Label string `yaml:"label" json:"label"`
+	Team  string `yaml:"team" json:"team"`
 }
 
 // Pack is the tools one kind of machine holds, for the people its rings
@@ -280,6 +291,9 @@ func (s *Shed) check() Invalid {
 		}
 		if t.Service != nil && t.Kind != CLI {
 			add(p+".service", "is only for command lines")
+		}
+		if m := t.Service; m != nil && m.Mac != nil && (m.Mac.Label == "" || m.Mac.Team == "") {
+			add(p+".service.mac", "names both the label and the team")
 		}
 		if len(t.Aliases) > 0 && t.Kind != CLI && t.Kind != App {
 			add(p+".aliases", "is only for command lines and apps")

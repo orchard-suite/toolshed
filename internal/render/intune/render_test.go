@@ -145,6 +145,42 @@ func TestRender(t *testing.T) {
 	}
 }
 
+// A service macOS has not approved never starts, so a wrong profile
+// leaves every Mac in the pack silent.
+func TestBackgroundServicesApproveAMacService(t *testing.T) {
+	text := strings.Replace(shedText, "- {name: orders, kind: cli, source: github.com/acme/orders, version: 1.2.0}", "- {name: orders, kind: cli, source: github.com/acme/orders, version: 1.2.0, service: {mac: {label: com.example.orders, team: ABCDE12345}}}", 1)
+	r, err := Of(parse(t, text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bg := byName(r)["Toolshed | Platform's tools | background services (macOS)"]
+	if !slices.Equal(bg.Groups, []string{platform}) || bg.Body["@odata.type"] != "#microsoft.graph.macOSCustomConfiguration" {
+		t.Errorf("the background services profile is a custom configuration for the pack's groups, got %v %v", bg.Groups, bg.Body["@odata.type"])
+	}
+	profile := content(t, bg, "payload")
+	if _, err := exec.LookPath("plutil"); err == nil {
+		cmd := exec.Command("plutil", "-lint", "-")
+		cmd.Stdin = strings.NewReader(profile)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("the profile is not a property list: %s", out)
+		}
+	}
+	for _, want := range []string{
+		"<string>com.apple.servicemanagement</string>",
+		"<key>RuleType</key><string>Label</string><key>RuleValue</key><string>com.example.orders</string>",
+		"<key>RuleType</key><string>TeamIdentifier</string><key>RuleValue</key><string>ABCDE12345</string>",
+	} {
+		if !strings.Contains(profile, want) {
+			t.Errorf("the profile lacks %s", want)
+		}
+	}
+	again, _ := Of(parse(t, text))
+	if content(t, byName(again)[bg.Name], "payload") != profile {
+		t.Error("the same shed renders a different profile, so every apply would change it")
+	}
+
+}
+
 func TestPolicy(t *testing.T) {
 	s := parse(t, shedText)
 	settings := Settings(s, *s.Installers.Intune)
