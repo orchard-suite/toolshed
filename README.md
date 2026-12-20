@@ -151,7 +151,17 @@ one of everything.
   marketplace its full `address`. Desktop apps and MCP servers stay with
   the estate's app catalog; plan names each tool it does not install.
 
-`toolshed shed check <file>` names every issue in a shed file at once.
+- **Pins** keep the versions apart from the review. A shed may name
+  `pins: pins.yaml`, a file beside it that holds each tool's version or
+  digest by `kind/name` (`version: 1`, then
+  `pins: {plugin/atlas: {version: 2.1.0}, skill/brief: {digest: "sha256:..."}}`),
+  so a machine that follows a lock writes only that file. A pin wins over
+  what the shed writes; a pin for a tool the shed does not list is
+  ignored. The shed's digest covers both files, and a change to either is
+  read again.
+
+`toolshed shed check <file>` names every issue in a shed file, and in the
+pins file it names, at once.
 
 ## Run it
 
@@ -176,7 +186,7 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `DATABASE_AUTH` | `password` (the default), or `azure` to sign in as the pod's workload identity. |
 | `TOOLSHED_DIRECTORY` | Where rings' groups are read for sessions, sandboxes, and the machines that report: `entra`, as the pod's workload identity, which holds Graph's `User.Read.All` and `GroupMember.Read.All`. Empty reads none. |
 | `PUBLIC_URL` | The hub's origin. The device door checks each post's audience against it. |
-| `TOOLSHED_SHED_FILE` | The shed file. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change; a change that does not parse keeps the last good shed. |
+| `TOOLSHED_SHED_FILE` | The shed file, and the pins file it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to either; a change that does not parse keeps the last good shed. |
 | `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |
 | `DEVICE_CA_FILE` | The estate's device authority, PEM. Empty turns the device door off. |
 | `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |

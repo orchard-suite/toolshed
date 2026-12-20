@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,9 +43,10 @@ func (m *Memory) Set(s *shed.Shed) {
 	m.mu.Unlock()
 }
 
-// File is a shed file on disk. It is read when opened, and again on a
-// read once Every has passed and the file has changed. A change that does
-// not parse keeps the shed in effect and logs why.
+// File is a shed file on disk, with the pins file it names. It is read
+// when opened, and again on a read once Every has passed and either file
+// has changed. A change that does not parse keeps the shed in effect and
+// logs why.
 type File struct {
 	path  string
 	every time.Duration
@@ -54,8 +56,7 @@ type File struct {
 
 	mu      sync.Mutex
 	s       *shed.Shed
-	mod     time.Time
-	size    int64
+	seen    stamp
 	checked time.Time
 	now     func() time.Time
 }
@@ -64,25 +65,32 @@ type File struct {
 // start.
 func Open(path string, every time.Duration, log *slog.Logger) (*File, error) {
 	f := &File{path: path, every: every, log: log, now: time.Now}
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, fmt.Errorf("shed file: %w", err)
-	}
-	s, err := read(path)
+	s, files, err := shed.ParseFile(path)
 	if err != nil {
 		return nil, err
 	}
-	f.s, f.mod, f.size, f.checked = s, info.ModTime(), info.Size(), f.now()
+	f.s, f.seen, f.checked = s, stampOf(files), f.now()
 	log.Info("shed.loaded", "component", "shed", "digest", s.Digest, "tools", len(s.Tools), "packs", len(s.Packs))
 	return f, nil
 }
 
-func read(path string) (*shed.Shed, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("shed file: %w", err)
+// stamp is what the files read last looked like: each one's name, time,
+// and size. A file that cannot be read stamps as missing.
+type stamp struct {
+	files []string
+	key   string
+}
+
+func stampOf(files []string) stamp {
+	var b strings.Builder
+	for _, p := range files {
+		if info, err := os.Stat(p); err == nil {
+			fmt.Fprintf(&b, "%s %d %d\n", p, info.ModTime().UnixNano(), info.Size())
+		} else {
+			fmt.Fprintf(&b, "%s missing\n", p)
+		}
 	}
-	return shed.Parse(b)
+	return stamp{files: files, key: b.String()}
 }
 
 // Current is the shed in effect, read again first if it changed.
@@ -93,20 +101,20 @@ func (f *File) Current() *shed.Shed {
 		return f.s
 	}
 	f.checked = f.now()
-	info, err := os.Stat(f.path)
-	if err != nil || (info.ModTime().Equal(f.mod) && info.Size() == f.size) {
+	now := stampOf(f.seen.files)
+	if now.key == f.seen.key {
 		return f.s
 	}
-	s, err := read(f.path)
+	s, files, err := shed.ParseFile(f.path)
 	if err != nil {
 		f.log.Error("shed.rejected", "component", "shed", "error", err.Error(), "keeps", f.s.Digest)
 		if f.Rejected != nil {
 			f.Rejected(err)
 		}
-		f.mod, f.size = info.ModTime(), info.Size()
+		f.seen = now
 		return f.s
 	}
 	f.log.Info("shed.loaded", "component", "shed", "digest", s.Digest, "was", f.s.Digest, "tools", len(s.Tools), "packs", len(s.Packs))
-	f.s, f.mod, f.size = s, info.ModTime(), info.Size()
+	f.s, f.seen = s, stampOf(files)
 	return f.s
 }

@@ -70,3 +70,26 @@ func TestOpenRefusesABadFile(t *testing.T) {
 		t.Error("a bad shed file must stop the start")
 	}
 }
+
+func TestFileReadsAMovedPin(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "shed.yaml")
+	pins := filepath.Join(dir, "pins.yaml")
+	os.WriteFile(path, []byte("version: 1\npins: pins.yaml\ntools:\n  - {name: claude, kind: cli, source: x}\n"), 0o644)
+	os.WriteFile(pins, []byte("version: 1\npins:\n  cli/claude: {version: 1.0.0}\n"), 0o644)
+	f, err := Open(path, time.Minute, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	f.now = func() time.Time { return now }
+	if got := f.Current().Tools[0].Version; got != "1.0.0" {
+		t.Fatalf("pinned version %q", got)
+	}
+	os.WriteFile(pins, []byte("version: 1\npins:\n  cli/claude: {version: 2.0.0}\n"), 0o644)
+	os.Chtimes(pins, now.Add(time.Second), now.Add(time.Second))
+	now = now.Add(2 * time.Minute)
+	if got := f.Current().Tools[0].Version; got != "2.0.0" {
+		t.Errorf("a moved pin alone is read again: %q", got)
+	}
+}
