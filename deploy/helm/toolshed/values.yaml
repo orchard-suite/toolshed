@@ -22,7 +22,8 @@ database:
 # per token, made with `toolshed token`.
 tokensSecret: ""
 
-# The shed file: a ConfigMap with the key shed.yaml. Empty is the empty
+# The shed file: a ConfigMap with the key shed.yaml, and the pins file the
+# shed names, when it names one, as a key beside it. Empty is the empty
 # shed, where every tool on a machine is unapproved.
 shedConfigMap: ""
 

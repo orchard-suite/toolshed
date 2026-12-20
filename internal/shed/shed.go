@@ -6,8 +6,6 @@ package shed
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -56,7 +54,10 @@ const (
 
 // Shed is one shed file.
 type Shed struct {
-	Version      int           `yaml:"version" json:"version"`
+	Version int `yaml:"version" json:"version"`
+	// Pins names the pins file beside the shed: the version or digest
+	// each tool is held at, written apart from the reviewed shed.
+	Pins         string        `yaml:"pins,omitempty" json:"pins,omitempty"`
 	Marketplaces []Marketplace `yaml:"marketplaces" json:"marketplaces"`
 	Tools        []Tool        `yaml:"tools" json:"tools"`
 	Packs        []Pack        `yaml:"packs" json:"packs"`
@@ -191,16 +192,24 @@ func Empty() *Shed {
 	return &Shed{Version: 1, Marketplaces: []Marketplace{}, Tools: []Tool{}, Packs: []Pack{}}
 }
 
-// Parse reads and checks a shed file.
-func Parse(b []byte) (*Shed, error) {
+// Parse reads and checks a shed file that names no pins file; ParseFile
+// reads one that does.
+func Parse(b []byte) (*Shed, error) { return parse(b, nil) }
+
+// parse reads and checks a shed file, and the pins file it names through
+// read.
+func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	var s Shed
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&s); err != nil {
 		return nil, Invalid{{Path: "", Message: err.Error()}}
 	}
-	sum := sha256.Sum256(b)
-	s.Digest = "sha256:" + hex.EncodeToString(sum[:])
+	pins, bad := s.applyPins(read)
+	if len(bad) > 0 {
+		return nil, bad
+	}
+	s.Digest = digest(b, pins)
 	for i := range s.Tools {
 		t := &s.Tools[i]
 		if t.Harness == "" && t.harnessed() {

@@ -88,15 +88,10 @@ func checkShed(path string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// loadShed reads and checks a shed file, naming every issue on stderr;
-// nil when it is not valid.
+// loadShed reads and checks a shed file and its pins file, naming every
+// issue on stderr; nil when it is not valid.
 func loadShed(path string, stderr io.Writer) *shed.Shed {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return nil
-	}
-	s, err := shed.Parse(b)
+	s, _, err := shed.ParseFile(path)
 	var inv shed.Invalid
 	if errors.As(err, &inv) {
 		for _, is := range inv {
