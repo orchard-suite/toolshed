@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.17](https://github.com/orchard-suite/toolshed/compare/v0.0.16...v0.0.17) (2026-12-20)
+
+### Features
+
+* **toolshed:** read tool versions from a pins file ([7ebe317](https://github.com/orchard-suite/toolshed/commit/7ebe31739373373cefacd71985ccfe6207328ed2))
+
 ## [0.0.16](https://github.com/orchard-suite/toolshed/compare/v0.0.15...v0.0.16) (2026-12-19)
 
 ### Features
