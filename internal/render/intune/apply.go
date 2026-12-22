@@ -15,7 +15,7 @@ type Graph interface {
 	Create(ctx context.Context, c Collection, body map[string]any) (string, error)
 	Update(ctx context.Context, c Collection, id string, body map[string]any) error
 	Delete(ctx context.Context, c Collection, id string) error
-	Assign(ctx context.Context, c Collection, id string, groups []string, time string) error
+	Assign(ctx context.Context, c Collection, id string, groups, exclude []string, time string) error
 }
 
 // Existing is an object Intune holds.
@@ -31,7 +31,11 @@ type Change struct {
 	Collection Collection `json:"collection"`
 	Name       string     `json:"name"`
 	ID         string     `json:"id,omitempty"`
-	object     *Object
+	// Groups and Exclude are who the object is assigned to and kept
+	// from, for each object apply keeps.
+	Groups  []string `json:"groups,omitempty"`
+	Exclude []string `json:"exclude,omitempty"`
+	object  *Object
 }
 
 // Owns says whether Toolshed made an object: its name starts with the
@@ -72,9 +76,9 @@ func Plan(ctx context.Context, g Graph, prefix string, want []Object) ([]Change,
 			case !wanted || seen[key]:
 				out = append(out, Change{Action: "delete", Collection: c, Name: e.Name, ID: e.ID})
 			case strings.HasSuffix(e.Description, "toolshed:"+o.Hash()):
-				out = append(out, Change{Action: "keep", Collection: c, Name: e.Name, ID: e.ID})
+				out = append(out, Change{Action: "keep", Collection: c, Name: e.Name, ID: e.ID, Groups: o.Groups, Exclude: o.Exclude})
 			default:
-				out = append(out, Change{Action: "update", Collection: c, Name: e.Name, ID: e.ID, object: o})
+				out = append(out, Change{Action: "update", Collection: c, Name: e.Name, ID: e.ID, Groups: o.Groups, Exclude: o.Exclude, object: o})
 			}
 			seen[key] = true
 		}
@@ -82,7 +86,7 @@ func Plan(ctx context.Context, g Graph, prefix string, want []Object) ([]Change,
 	for i := range want {
 		o := &want[i]
 		if !seen[string(o.Collection)+"\x00"+o.Name] {
-			out = append(out, Change{Action: "create", Collection: o.Collection, Name: o.Name, object: o})
+			out = append(out, Change{Action: "create", Collection: o.Collection, Name: o.Name, Groups: o.Groups, Exclude: o.Exclude, object: o})
 		}
 	}
 	return out, nil
@@ -116,7 +120,7 @@ func Apply(ctx context.Context, g Graph, prefix string, want []Object, done func
 					return plan[:i], fmt.Errorf("update %q: %w", ch.Name, err)
 				}
 			}
-			if err := g.Assign(ctx, ch.Collection, ch.ID, ch.object.Groups, ch.object.Time); err != nil {
+			if err := g.Assign(ctx, ch.Collection, ch.ID, ch.object.Groups, ch.object.Exclude, ch.object.Time); err != nil {
 				return plan[:i], fmt.Errorf("assign %q: %w", ch.Name, err)
 			}
 		case "delete":

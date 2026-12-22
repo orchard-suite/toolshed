@@ -43,7 +43,15 @@ func intuneCommand(verb, path string, stdout, stderr io.Writer) int {
 	defer stop()
 	g := intune.HTTP{Token: token}
 	prefix := s.Installers.Intune.Prefix
-	show := func(ch intune.Change) { fmt.Fprintf(stdout, "%-7s %s: %s\n", ch.Action, ch.Collection, ch.Name) }
+	show := func(ch intune.Change) {
+		fmt.Fprintf(stdout, "%-7s %s: %s\n", ch.Action, ch.Collection, ch.Name)
+		if len(ch.Groups) > 0 {
+			fmt.Fprintf(stdout, "        assigned to %s\n", strings.Join(ch.Groups, ", "))
+		}
+		if len(ch.Exclude) > 0 {
+			fmt.Fprintf(stdout, "        excluding   %s\n", strings.Join(ch.Exclude, ", "))
+		}
+	}
 	if verb == "plan" {
 		plan, err := intune.Plan(ctx, g, prefix, r.Objects)
 		if err != nil {

@@ -40,7 +40,8 @@ machine really holds. Toolshed sets that against the estate's shed.
 - **Keeps Intune holding every laptop pack.** `toolshed intune apply`
   renders the shed into Intune's own objects and makes Intune match: the
   Claude Code policy (a macOS preference profile and a Windows
-  remediation), and for each pack a macOS script for its command lines,
+  remediation), one more policy for each settings ring with its Codex
+  config, and for each pack a macOS script for its command lines,
   a macOS script for its plugins and skills, and one Windows remediation.
   Each object goes to the groups of the pack's rings. It owns only objects
   whose names start with the estate's prefix: a pack removed or renamed
@@ -150,6 +151,52 @@ one of everything.
   ring of a laptop pack names its `groups`, and every `url:` or `git:`
   marketplace its full `address`. Desktop apps and MCP servers stay with
   the estate's app catalog; plan names each tool it does not install.
+
+- **Settings rings** give the people in some groups more managed
+  settings than everyone gets, such as a move from a static key to a
+  token their laptop hands out. `installers.intune.settingsRings` is an
+  ordered list; each ring has a `name`, its `groups` (ids, the same kind
+  of group the packs' rings use), and `settings`, `codex`, or both:
+
+  ```yaml
+  settingsRings:
+    - name: gateway token
+      groups: [00000000-0000-4000-8000-0000000000a1]
+      settings:                     # Claude Code, layered onto `settings`
+        apiKeyHelper: /usr/local/bin/gateway-token
+        env: {ANTHROPIC_BASE_URL: https://gateway.example.com, ANTHROPIC_API_KEY: ""}
+      codex:                        # Codex managed config: a map, or a TOML document as a string
+        model_provider: gateway
+        model_providers:
+          gateway: {name: Gateway, base_url: https://gateway.example.com/v1, auth: {command: gateway-token}}
+  ```
+
+  A ring's Claude Code settings are layered onto `settings` the way Claude
+  Code combines two sources: objects such as `env` merge key by key, a
+  list adds the entries it lacks, and any other value replaces the
+  base's. `fallbackModel`, `modelPicker`, and `availableModels` are taken
+  whole from the ring, and `modelSettings` one model at a time. A value
+  of `""` blanks an environment variable; a null is refused.
+
+  A Mac reads Claude Code's managed settings from one preference domain,
+  and two profiles for it conflict, so each person gets exactly one
+  policy: the base policy goes to every laptop pack's groups but is kept
+  from every ring's groups, and each ring gets its whole policy (base and
+  ring), assigned to its groups and kept from the groups of the rings
+  before it. A person in two rings gets the first. The Windows policy
+  remediation is layered the same way. A group in two rings is refused.
+
+  A ring's `codex` is rendered as a `com.openai.codex` profile with
+  `config_toml_base64` on a Mac, layered like the policy. On Windows,
+  Codex reads its managed config from each person's
+  `.codex\managed_config.toml`, so the ring's policy remediation writes it
+  into every profile on the machine (like the machine-wide Claude Code
+  policy, it reaches whoever signs in there), marked as Toolshed's, and the base
+  remediation removes a file it marked when a person leaves the ring. It
+  leaves a file anyone else wrote, and a profile that moved `CODEX_HOME`
+  is not reached. Dropping a ring deletes its objects and the base's
+  exclusions on the next apply. `toolshed intune plan` shows each
+  object's groups and the groups it is kept from.
 
 - **Pins** keep the versions apart from the review. A shed may name
   `pins: pins.yaml`, a file beside it that holds each tool's version or

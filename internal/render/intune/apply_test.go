@@ -15,14 +15,15 @@ import (
 
 // memory is Intune in memory.
 type memory struct {
-	objects map[Collection]map[string]map[string]any
-	assigns map[string][]string
-	calls   []string
-	next    int
+	objects  map[Collection]map[string]map[string]any
+	assigns  map[string][]string
+	excludes map[string][]string
+	calls    []string
+	next     int
 }
 
 func newMemory() *memory {
-	return &memory{objects: map[Collection]map[string]map[string]any{}, assigns: map[string][]string{}}
+	return &memory{objects: map[Collection]map[string]map[string]any{}, assigns: map[string][]string{}, excludes: map[string][]string{}}
 }
 
 func (m *memory) List(_ context.Context, c Collection) ([]Existing, error) {
@@ -57,8 +58,9 @@ func (m *memory) Delete(_ context.Context, c Collection, id string) error {
 	return nil
 }
 
-func (m *memory) Assign(_ context.Context, _ Collection, id string, groups []string, _ string) error {
+func (m *memory) Assign(_ context.Context, _ Collection, id string, groups, exclude []string, _ string) error {
 	m.assigns[id] = groups
+	m.excludes[id] = exclude
 	return nil
 }
 
@@ -175,13 +177,17 @@ func TestGraph(t *testing.T) {
 	if err := g.Delete(ctx, ShellScripts, "1"); err == nil || !strings.Contains(err.Error(), "in use") {
 		t.Errorf("an error names Graph's message, got %v", err)
 	}
-	g.Assign(ctx, HealthScripts, "1", []string{canary}, "09:30")
-	g.Assign(ctx, ShellScripts, "1", []string{canary}, "")
-	g.Assign(ctx, Configurations, "1", []string{canary}, "")
+	g.Assign(ctx, HealthScripts, "1", []string{canary}, nil, "09:30")
+	g.Assign(ctx, ShellScripts, "1", []string{canary}, nil, "")
+	g.Assign(ctx, Configurations, "1", []string{canary}, nil, "")
+	g.Assign(ctx, HealthScripts, "1", []string{everyone}, []string{canary}, "09:30")
+	g.Assign(ctx, Configurations, "1", []string{everyone}, []string{canary}, "")
 	for i, w := range []string{
 		`"deviceHealthScriptAssignments":[{"@odata.type":"#microsoft.graph.deviceHealthScriptAssignment","runRemediationScript":true,"runSchedule":{"@odata.type":"#microsoft.graph.deviceHealthScriptDailySchedule","interval":1,"time":"09:30:00.0000000","useUtc":false}`,
 		`{"deviceManagementScriptAssignments":[{"target":{"@odata.type":"#microsoft.graph.groupAssignmentTarget","groupId":"` + canary + `"}}]}`,
 		`{"assignments":[{"target":`,
+		`{"deviceHealthScriptAssignments":[{"@odata.type":"#microsoft.graph.deviceHealthScriptAssignment","runRemediationScript":false,"target":{"@odata.type":"#microsoft.graph.exclusionGroupAssignmentTarget","groupId":"` + canary + `"}},{"@odata.type":"#microsoft.graph.deviceHealthScriptAssignment","runRemediationScript":true`,
+		`{"assignments":[{"target":{"@odata.type":"#microsoft.graph.exclusionGroupAssignmentTarget","groupId":"` + canary + `"}},{"target":{"@odata.type":"#microsoft.graph.groupAssignmentTarget","groupId":"` + everyone + `"}}]}`,
 	} {
 		if i >= len(bodies) || !strings.Contains(bodies[i], w) {
 			t.Errorf("assignment %d lacks %s: %v", i, w, bodies)
