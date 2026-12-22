@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.18](https://github.com/orchard-suite/toolshed/compare/v0.0.17...v0.0.18) (2026-12-22)
+
+### Features
+
+* **toolshed:** settings rings for managed settings ([b2581f3](https://github.com/orchard-suite/toolshed/commit/b2581f326043a13aa80d57ba20d2d80dbfd7b025))
+
 ## [0.0.17](https://github.com/orchard-suite/toolshed/compare/v0.0.16...v0.0.17) (2026-12-20)
 
 ### Features
