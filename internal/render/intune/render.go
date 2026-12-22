@@ -1,7 +1,8 @@
 // Package intune renders a shed's laptop packs into the Intune objects
-// that keep them on each laptop (ORC-0078): the Claude Code policy, and
-// per pack a macOS script for its command lines, a macOS script for its
-// plugins and skills, and one Windows remediation. It only renders;
+// that keep them on each laptop (ORC-0078): the Claude Code policy, one
+// more for each settings ring with its Codex config, and per pack a
+// macOS script for its command lines, a macOS script for its plugins
+// and skills, and one Windows remediation. It only renders;
 // apply.go makes Intune match.
 package intune
 
@@ -41,6 +42,9 @@ type Object struct {
 	Body map[string]any `json:"body"`
 	// Groups are the Entra groups it is assigned to.
 	Groups []string `json:"groups"`
+	// Exclude are the Entra groups it is kept from, though they are in
+	// Groups too.
+	Exclude []string `json:"exclude,omitempty"`
 	// Time is when each day a health script runs, HH:MM local.
 	Time string `json:"time,omitempty"`
 }
@@ -71,10 +75,6 @@ type Render struct {
 	Skipped []Skipped `json:"skipped"`
 }
 
-// MacBundle is the preference domain Claude Code reads its managed
-// settings from on a Mac.
-const MacBundle = "com.anthropic.claudecode"
-
 // Of renders a shed. A shed with no Intune settings renders nothing.
 func Of(s *shed.Shed) (Render, error) {
 	r := Render{Objects: []Object{}, Skipped: []Skipped{}}
@@ -96,13 +96,11 @@ func Of(s *shed.Shed) (Render, error) {
 		r.Objects = append(r.Objects, objs...)
 		r.Skipped = append(r.Skipped, skipped...)
 	}
-	if all = unique(all); len(all) > 0 {
-		policy, err := policy(s, in, all)
-		if err != nil {
-			return Render{}, err
-		}
-		r.Objects = append(policy, r.Objects...)
+	policies, err := policies(s, in, unique(all))
+	if err != nil {
+		return Render{}, err
 	}
+	r.Objects = append(policies, r.Objects...)
 	return r, nil
 }
 
@@ -120,32 +118,6 @@ func unique(s []string) []string {
 	return slices.Compact(s)
 }
 
-// Settings are the Claude Code managed settings every laptop gets: the
-// estate's, and each marketplace the shed names, kept up to date.
-func Settings(s *shed.Shed, in shed.Intune) map[string]any {
-	out := map[string]any{}
-	for k, v := range in.Settings {
-		out[k] = v
-	}
-	if len(s.Marketplaces) == 0 {
-		return out
-	}
-	markets := map[string]any{}
-	for _, m := range s.Marketplaces {
-		kind, rest, _ := strings.Cut(m.Source, ":")
-		src := map[string]any{"source": kind}
-		switch kind {
-		case "github":
-			src["repo"] = rest
-		default:
-			src["url"] = m.Address
-		}
-		markets[m.Name] = map[string]any{"source": src, "autoUpdate": true}
-	}
-	out["extraKnownMarketplaces"] = markets
-	return out
-}
-
 // addAddress is what `claude plugin marketplace add` takes to register a
 // marketplace the shed names: owner/repo for a GitHub source, else its
 // address. The managed settings declare it, but only an interactive
@@ -161,36 +133,6 @@ func addAddress(s *shed.Shed, name string) string {
 		return m.Address
 	}
 	return ""
-}
-
-func policy(s *shed.Shed, in shed.Intune, groups []string) ([]Object, error) {
-	settings := Settings(s, in)
-	js, err := json.Marshal(settings)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := plistKeys(settings)
-	if err != nil {
-		return nil, err
-	}
-	ps, err := fill("policy-windows.ps1", powershell, map[string]string{"SETTINGS": base64.StdEncoding.EncodeToString(js)})
-	if err != nil {
-		return nil, err
-	}
-	return []Object{
-		{
-			Collection: Configurations,
-			Name:       in.Prefix + " | Claude Code policy (macOS)",
-			Body: map[string]any{
-				"@odata.type":      "#microsoft.graph.macOSCustomAppConfiguration",
-				"bundleId":         MacBundle,
-				"fileName":         "claude-code.xml",
-				"configurationXml": base64.StdEncoding.EncodeToString([]byte(keys)),
-			},
-			Groups: groups,
-		},
-		health(in, in.Prefix+" | Claude Code policy (Windows)", ps, groups),
-	}, nil
 }
 
 func pack(s *shed.Shed, in shed.Intune, p shed.Pack, groups []string) ([]Object, []Skipped, error) {

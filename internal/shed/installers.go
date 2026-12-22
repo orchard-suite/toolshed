@@ -30,6 +30,10 @@ type Intune struct {
 	// Settings are Claude Code managed settings every laptop pack's
 	// machines get, beside the marketplaces the shed names.
 	Settings map[string]any `yaml:"settings,omitempty" json:"settings,omitempty"`
+	// SettingsRings give the people in their groups more managed
+	// settings than everyone gets, the first ring that lists a person
+	// winning.
+	SettingsRings []SettingsRing `yaml:"settingsRings,omitempty" json:"settingsRings,omitempty"`
 	// MacBin is where command lines land on a Mac.
 	MacBin string `yaml:"macBin,omitempty" json:"macBin,omitempty"`
 	// WindowsBin is where command lines land on Windows; it is put on
@@ -89,11 +93,8 @@ func (s *Shed) checkInstallers() Invalid {
 	if in.WindowsTime != "" && !hhmm.MatchString(in.WindowsTime) {
 		add(p+".windowsTime", "must be HH:MM")
 	}
-	for _, k := range ownKeys {
-		if _, ok := in.Settings[k]; ok {
-			add(p+".settings."+k, "is written from the shed's marketplaces")
-		}
-	}
+	out = append(out, checkSettings(p+".settings", in.Settings)...)
+	out = append(out, checkSettingsRings(p, in.SettingsRings)...)
 	for i, m := range s.Marketplaces {
 		if strings.HasPrefix(m.Source, "github:") {
 			continue

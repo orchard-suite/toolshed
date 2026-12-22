@@ -127,19 +127,33 @@ func (h HTTP) Delete(ctx context.Context, c Collection, id string) error {
 	return h.do(ctx, http.MethodDelete, h.base()+"/"+string(c)+"/"+url.PathEscape(id), nil, nil)
 }
 
-// Assign replaces an object's assignments with the groups.
-func (h HTTP) Assign(ctx context.Context, c Collection, id string, groups []string, at string) error {
-	return h.do(ctx, http.MethodPost, h.base()+"/"+string(c)+"/"+url.PathEscape(id)+"/assign", assignment(c, groups, at), nil)
+// Assign replaces an object's assignments with the groups, and keeps it
+// from the groups in exclude: Intune lets an exclusion win.
+func (h HTTP) Assign(ctx context.Context, c Collection, id string, groups, exclude []string, at string) error {
+	return h.do(ctx, http.MethodPost, h.base()+"/"+string(c)+"/"+url.PathEscape(id)+"/assign", assignment(c, groups, exclude, at), nil)
 }
 
 // assignment is the body Graph's assign takes for each collection.
-func assignment(c Collection, groups []string, at string) map[string]any {
-	list := make([]map[string]any, len(groups))
-	for i, g := range groups {
+func assignment(c Collection, groups, exclude []string, at string) map[string]any {
+	list := make([]map[string]any, 0, len(groups)+len(exclude))
+	for _, g := range exclude {
+		target := map[string]any{"@odata.type": "#microsoft.graph.exclusionGroupAssignmentTarget", "groupId": g}
+		switch c {
+		case HealthScripts:
+			list = append(list, map[string]any{
+				"@odata.type":          "#microsoft.graph.deviceHealthScriptAssignment",
+				"target":               target,
+				"runRemediationScript": false,
+			})
+		default:
+			list = append(list, map[string]any{"target": target})
+		}
+	}
+	for _, g := range groups {
 		target := map[string]any{"@odata.type": "#microsoft.graph.groupAssignmentTarget", "groupId": g}
 		switch c {
 		case HealthScripts:
-			list[i] = map[string]any{
+			list = append(list, map[string]any{
 				"@odata.type":          "#microsoft.graph.deviceHealthScriptAssignment",
 				"target":               target,
 				"runRemediationScript": true,
@@ -149,9 +163,9 @@ func assignment(c Collection, groups []string, at string) map[string]any {
 					"time":        at + ":00.0000000",
 					"useUtc":      false,
 				},
-			}
+			})
 		default:
-			list[i] = map[string]any{"target": target}
+			list = append(list, map[string]any{"target": target})
 		}
 	}
 	switch c {

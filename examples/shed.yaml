@@ -119,3 +119,25 @@ installers:
     settings:
       env:
         CATALOG_URL: https://catalog.example.com
+    # Settings rings move people, a group at a time, onto settings
+    # beyond what everyone gets. Each ring's Claude Code settings are
+    # layered onto the settings above (objects merge key by key, lists
+    # add what they lack, other values replace), and a ring may carry a
+    # Codex managed config, as TOML or as a map. Rings are read in order:
+    # a person in two gets only the first. The base policy is kept from
+    # every ring's groups, so each person gets exactly one profile.
+    settingsRings:
+      - name: gateway token
+        groups: [00000000-0000-4000-8000-0000000000a1]
+        settings:
+          apiKeyHelper: /usr/local/bin/gateway-token
+          env:
+            ANTHROPIC_BASE_URL: https://gateway.example.com
+            ANTHROPIC_API_KEY: ""
+        codex:
+          model_provider: gateway
+          model_providers:
+            gateway:
+              name: Gateway
+              base_url: https://gateway.example.com/v1
+              auth: {command: gateway-token, args: [--for, codex]}

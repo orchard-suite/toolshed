@@ -242,7 +242,7 @@ func TestPolicyWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "policy.ps1")
-	standIn := "function Get-ItemProperty { param($Path, $Name) if ($env:HAVE) { [pscustomobject]@{ Settings = $env:HAVE } } }\n"
+	standIn := "function Get-ItemProperty { param($Path, $Name) if ($env:HAVE) { [pscustomobject]@{ Settings = $env:HAVE } } }\nfunction Get-CimInstance { param($ClassName) @() }\n"
 	os.WriteFile(path, []byte(standIn+content(t, byName(r)["Toolshed | Claude Code policy (Windows)"], "detectionScriptContent")), 0o644)
 	ps := func(have string) string {
 		cmd := exec.Command("pwsh", "-NoProfile", "-File", path)
