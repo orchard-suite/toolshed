@@ -3,6 +3,7 @@
 # logo, the APIs it provides, and the APIs it calls; an estate that does not
 # read this repository never lists it.
 service: github/orchard-suite/toolshed
+program: toolshed
 fields:
   category: Agent tooling
 provides:
@@ -20,9 +21,9 @@ provides:
   kind: mcp
   description: toolshed_machines, toolshed_machine, toolshed_installs, and toolshed_shed, over MCP's streamable HTTP.
 consumes: []
-# Product areas and features (decision 1011): what Toolshed lets people and
+# Domains and features (decision 1011): what Toolshed lets people and
 # agents do, each feature with every door to it.
-areas:
+domains:
 - id: machines
   title: Machines
 - id: shed
@@ -32,14 +33,14 @@ areas:
 features:
 - id: machine-reports
   title: Machine reports
-  area: machines
+  domain: machines
   status: released
   since: 0.1.0
   surfaces:
     api: ["GET /tender/v1/readers/toolshed", "POST /tender/v1/readers/toolshed"]
 - id: machine-fit
   title: A machine against its packs
-  area: machines
+  domain: machines
   status: released
   since: 0.1.0
   surfaces:
@@ -47,7 +48,7 @@ features:
     tools: [toolshed_machines, toolshed_machine]
 - id: installs
   title: Who holds a tool
-  area: machines
+  domain: machines
   status: released
   since: 0.1.0
   surfaces:
@@ -55,7 +56,7 @@ features:
     tools: [toolshed_installs]
 - id: shed
   title: The shed in effect
-  area: shed
+  domain: shed
   status: released
   since: 0.1.0
   surfaces:
@@ -64,7 +65,7 @@ features:
     commands: [toolshed shed check]
 - id: service
   title: Running Toolshed
-  area: operating
+  domain: operating
   status: released
   since: 0.1.0
   surfaces:
