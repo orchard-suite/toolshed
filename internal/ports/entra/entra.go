@@ -30,20 +30,13 @@ type Directory struct {
 }
 
 // Members answers which of groups person is in, directly or through
-// another group. A person is found by mail or by sign-in name; a person
-// the tenant does not hold is in none.
+// another group. A person the tenant does not hold is in none.
 func (d Directory) Members(ctx context.Context, person string, groups []string) ([]string, error) {
-	q := strings.ReplaceAll(person, "'", "''")
-	var users struct {
-		Value []struct {
-			ID string `json:"id"`
-		} `json:"value"`
-	}
-	filter := url.Values{"$filter": {fmt.Sprintf("mail eq '%s' or userPrincipalName eq '%s'", q, q)}, "$select": {"id"}}
-	if err := d.do(ctx, http.MethodGet, "/users?"+filter.Encode(), nil, &users); err != nil {
+	id, err := d.find(ctx, person)
+	if err != nil {
 		return nil, err
 	}
-	if len(users.Value) == 0 {
+	if id == "" {
 		return []string{}, nil
 	}
 	in := []string{}
@@ -53,12 +46,42 @@ func (d Directory) Members(ctx context.Context, person string, groups []string) 
 			Value []string `json:"value"`
 		}
 		body := map[string][]string{"groupIds": groups[start:end]}
-		if err := d.do(ctx, http.MethodPost, "/users/"+url.PathEscape(users.Value[0].ID)+"/checkMemberGroups", body, &got); err != nil {
+		if err := d.do(ctx, http.MethodPost, "/users/"+url.PathEscape(id)+"/checkMemberGroups", body, &got); err != nil {
 			return nil, err
 		}
 		in = append(in, got.Value...)
 	}
 	return in, nil
+}
+
+// find is the id of the one account person names, empty when the tenant
+// holds none. A sign-in name is one account's alone, so it wins; a mail
+// address is not, so one that several accounts carry names nobody, and
+// is an error: guessing would give a person another's groups.
+func (d Directory) find(ctx context.Context, person string) (string, error) {
+	q := strings.ReplaceAll(person, "'", "''")
+	var users struct {
+		Value []struct {
+			ID     string `json:"id"`
+			SignIn string `json:"userPrincipalName"`
+		} `json:"value"`
+	}
+	filter := url.Values{"$filter": {fmt.Sprintf("mail eq '%s' or userPrincipalName eq '%s'", q, q)}, "$select": {"id,userPrincipalName"}}
+	if err := d.do(ctx, http.MethodGet, "/users?"+filter.Encode(), nil, &users); err != nil {
+		return "", err
+	}
+	for _, u := range users.Value {
+		if strings.EqualFold(u.SignIn, person) {
+			return u.ID, nil
+		}
+	}
+	switch len(users.Value) {
+	case 0:
+		return "", nil
+	case 1:
+		return users.Value[0].ID, nil
+	}
+	return "", fmt.Errorf("%d accounts share this mail address and none signs in with it", len(users.Value))
 }
 
 func (d Directory) do(ctx context.Context, method, path string, body, out any) error {
