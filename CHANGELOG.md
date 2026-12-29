@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.20](https://github.com/orchard-suite/toolshed/compare/v0.0.19...v0.0.20) (2026-12-29)
+
+### Bug Fixes
+
+* **toolshed:** name the api's spec as muster reads it ([95cce44](https://github.com/orchard-suite/toolshed/commit/95cce445ac6e02433ea82b7ca22b3dd44dcf56c6))
+
 ## [0.0.19](https://github.com/orchard-suite/toolshed/compare/v0.0.18...v0.0.19) (2026-12-29)
 
 ### Bug Fixes
