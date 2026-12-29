@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.19](https://github.com/orchard-suite/toolshed/compare/v0.0.18...v0.0.19) (2026-12-29)
+
+### Bug Fixes
+
+* **toolshed:** find a person by their own account ([e3e4357](https://github.com/orchard-suite/toolshed/commit/e3e4357fd94933f6de94c86c14b950ad014abe6a))
+
 ## [0.0.18](https://github.com/orchard-suite/toolshed/compare/v0.0.17...v0.0.18) (2026-12-22)
 
 ### Features
