@@ -10,7 +10,7 @@ provides:
 - id: api
   title: Toolshed API
   kind: rest
-  definition: openapi.yaml
+  spec: openapi.yaml
   description: Machines, their packs, every copy of a tool across machines, and the shed in effect, for people and agents with a Toolshed token.
 - id: tender
   title: Toolshed reader for Tender
