@@ -92,8 +92,12 @@ type Tool struct {
 	Marketplace string `yaml:"marketplace,omitempty" json:"marketplace,omitempty"`
 	// Source is the tool's forge project or upstream.
 	Source string `yaml:"source" json:"source"`
-	// Signer is who must have signed a release, where its source signs.
+	// Signer is who must have signed a release, where its source signs: the
+	// whole address of the workflow, as the signature's certificate has it.
 	Signer string `yaml:"signer,omitempty" json:"signer,omitempty"`
+	// Artifact is where a signed release is published: an OCI reference
+	// with {version} where the admitted version goes.
+	Artifact string `yaml:"artifact,omitempty" json:"artifact,omitempty"`
 	// Version is the admitted version.
 	Version string `yaml:"version,omitempty" json:"version,omitempty"`
 	// Digest pins a skill or an agent by sha256:<hex> of its file, where
@@ -310,6 +314,7 @@ func (s *Shed) check() Invalid {
 		if t.Digest != "" && !strings.HasPrefix(t.Digest, "sha256:") {
 			add(p+".digest", "must be sha256:<hex>")
 		}
+		out = append(out, t.checkProof(p)...)
 	}
 	packs, persons := map[string]bool{}, map[string]string{}
 	for i, pk := range s.Packs {

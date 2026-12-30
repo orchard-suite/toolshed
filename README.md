@@ -37,6 +37,13 @@ machine really holds. Toolshed sets that against the estate's shed.
   read-only agent tools on `/mcp`: `toolshed_machines`,
   `toolshed_machine`, `toolshed_installs`, and `toolshed_shed`.
 
+- **Checks who signed what it admits.** `toolshed shed verify <file>`
+  takes every tool that names its `signer` and checks that the admitted
+  version is published at its `artifact` with that signature. It names each
+  digest it proved, and fails on any it could not. An estate's pipeline runs
+  it on a change to the shed, before a marketplace serves the version. It
+  runs `cosign`, which must be on the PATH.
+
 - **Keeps Intune holding every laptop pack.** `toolshed intune apply`
   renders the shed into Intune's own objects and makes Intune match: the
   Claude Code policy (a macOS preference profile and a Windows
@@ -61,8 +68,8 @@ machine really holds. Toolshed sets that against the estate's shed.
   remediation meets goes to its errors, which Intune keeps, as well as
   the next detection's `lacks` line.
 
-Owed, on the suite's roadmap: intake that checks each source's proof and
-re-signs, renderers for a configuration tool and the sandbox base image,
+Owed, on the suite's roadmap: intake that checks each source's proof on its
+own and re-signs, renderers for a configuration tool and the sandbox base image,
 rollout by ring, events to Annals, inventory to Orrery, sign-in for
 people and OAuth on `/mcp`.
 
@@ -75,7 +82,10 @@ one of everything.
 
 - A **tool** has a `name`, a `kind` (`plugin`, `skill`, `agent`,
   `mcp_server`, `cli`, `app`, `image`), a `source`, and a `version`, or a
-  `digest` for a skill or an agent. A plugin names its `marketplace`; an
+  `digest` for a skill or an agent. A tool whose source signs its releases
+  names its `signer`, the whole address of the workflow that signs, and its
+  `artifact`, the OCI reference of a release with `{version}` where the
+  version goes. A plugin names its `marketplace`; an
   MCP server names the `host` it must point at. A plugin, skill, agent, or
   MCP server belongs to `claude_code` unless it names a `harness`. A `cli`
   or an `app` may list `aliases`: the other names it is installed under,
@@ -217,6 +227,7 @@ toolshed serve          # the machine door on :8081
 toolshed migrate        # bring the database up to date, then exit
 toolshed token <name> <viewer|admin>
 toolshed shed check <file>
+toolshed shed verify <file>    # check the signature of each admitted release
 toolshed intune plan <file>    # what Intune would change; changes nothing
 toolshed intune apply <file>   # make Intune hold every laptop pack
 ```
