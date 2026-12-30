@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.28](https://github.com/orchard-suite/toolshed/compare/v0.0.27...v0.0.28) (2026-12-30)
+
+### Bug Fixes
+
+* **toolshed:** take a tag a proxy marked weak ([76eb3db](https://github.com/orchard-suite/toolshed/commit/76eb3dba60bb3518766791e84d3a6fdfc8b696c6))
+
 ## [0.0.27](https://github.com/orchard-suite/toolshed/compare/v0.0.26...v0.0.27) (2026-12-30)
 
 ### Features
