@@ -38,6 +38,10 @@ type Config struct {
 	Programs func() []Program
 	// Host is the machine's host name. Empty is the operating system's.
 	Host string
+	// Kept is the folder Tender keeps the person's tools in, when it does
+	// (reader/keep): what it holds is what the harness starts with, which
+	// Claude Code's own records do not say.
+	Kept string
 	// ReportVersion is the report version to write. Zero is Version.
 	ReportVersion int
 	// Version asks a command line its version. Nil runs it with

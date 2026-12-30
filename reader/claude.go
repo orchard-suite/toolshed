@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/orchard-suite/toolshed/reader/keep"
 )
 
 // readClaude reads Claude Code's own records: the plugins it installed
@@ -26,6 +28,8 @@ func readClaude(c Config, r *Report) {
 			}
 		}
 	}
+	kept := readKept(c.Kept, enabled)
+	r.Plugins = append(r.Plugins, kept...)
 	var installed struct {
 		Plugins map[string][]struct {
 			Scope   string `json:"scope"`
@@ -36,7 +40,7 @@ func readClaude(c Config, r *Report) {
 	if readJSON(filepath.Join(dir, "plugins", "installed_plugins.json"), &installed) {
 		for key, installs := range installed.Plugins {
 			name, marketplace, _ := strings.Cut(key, "@")
-			if name == "" {
+			if name == "" || (marketplace == keep.Market && len(kept) > 0) {
 				continue
 			}
 			for _, i := range installs {
@@ -91,6 +95,32 @@ func readClaude(c Config, r *Report) {
 			r.MCPServers = append(r.MCPServers, e.server(ClaudeCode, name, "managed"))
 		}
 	}
+}
+
+// readKept reads the plugins Tender keeps, and writes into enabled which
+// of every plugin on the estate's list are on.
+func readKept(dir string, enabled map[string]bool) []Plugin {
+	if dir == "" {
+		return nil
+	}
+	s, err := keep.Load(dir)
+	if err != nil {
+		return nil
+	}
+	var l keep.List
+	if json.Unmarshal(s.List, &l) != nil {
+		return nil
+	}
+	for name, on := range s.Plugins(&l) {
+		enabled[name] = on
+	}
+	var out []Plugin
+	for id, p := range s.Placed {
+		if name, ok := strings.CutPrefix(id, keep.Plugin+"/"); ok {
+			out = append(out, Plugin{Harness: ClaudeCode, Name: name, Marketplace: keep.Market, Version: p.Version, Scope: "managed", Enabled: enabled[name+"@"+keep.Market]})
+		}
+	}
+	return out
 }
 
 // mcpEntry is one server in Claude Code's wiring. Only its transport and
