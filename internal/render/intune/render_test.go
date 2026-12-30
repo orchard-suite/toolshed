@@ -243,6 +243,7 @@ func TestNoIntuneRendersNothing(t *testing.T) {
 // TestScriptsParse fills every script and checks each parses, with a
 // pack name that carries a quote.
 func TestScriptsParse(t *testing.T) {
+	t.Parallel()
 	r, err := Of(parse(t, shedText))
 	if err != nil {
 		t.Fatal(err)

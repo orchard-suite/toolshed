@@ -198,6 +198,7 @@ function New-Item { param([switch]$Force, $ItemType, $Path)
 `
 
 func TestWindowsPolicyKeepsCodex(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
