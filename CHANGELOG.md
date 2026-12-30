@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.25](https://github.com/orchard-suite/toolshed/compare/v0.0.24...v0.0.25) (2026-12-30)
+
+### Bug Fixes
+
+* **toolshed:** publish the command line for linux ([a50efb5](https://github.com/orchard-suite/toolshed/commit/a50efb5dc40b49ba3ad2416ca17cc306d24dc821))
+
 ## [0.0.24](https://github.com/orchard-suite/toolshed/compare/v0.0.23...v0.0.24) (2026-12-30)
 
 ### Bug Fixes
