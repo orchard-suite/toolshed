@@ -4,7 +4,8 @@ name: Build
 # The release calls this with the tag it just cut; run it by hand to build a
 # tag again. It publishes ghcr.io/orchard-suite/toolshed:<version>, signed,
 # with an SBOM, and the agent plugin beside it as
-# ghcr.io/orchard-suite/toolshed:plugin-<version>. A reader tag
+# ghcr.io/orchard-suite/toolshed:plugin-<version>, and the binary for a Mac
+# and for Linux as ghcr.io/orchard-suite/toolshed:cli-<version>. A reader tag
 # (reader/v<version>) builds nothing: Tender takes the module from Go's
 # proxy.
 
@@ -52,3 +53,23 @@ jobs:
           tag: ${{ inputs.tag }}
           image: ghcr.io/orchard-suite/toolshed
           name: toolshed
+
+  # A shed's check runs `toolshed shed check` on a Mac or in a sandbox,
+  # where no container starts.
+  cli:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: orchard-suite/pipelines/actions/cli@v2
+        with:
+          tag: ${{ inputs.tag }}
+          image: ghcr.io/orchard-suite/toolshed
+          name: toolshed
+          package: ./cmd/toolshed
+          targets: darwin/arm64 linux/amd64
+          version-var: main.version
+          prefix: cli-
+          artifact-type: application/vnd.orchard-suite.toolshed-cli.v1
