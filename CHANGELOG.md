@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.21](https://github.com/orchard-suite/toolshed/compare/v0.0.20...v0.0.21) (2026-12-30)
+
+### Features
+
+* **toolshed:** check who signed what it admits ([c6ae13a](https://github.com/orchard-suite/toolshed/commit/c6ae13a9ebf604c42ab1f9e154791a4c32f259a3))
+
 ## [0.0.20](https://github.com/orchard-suite/toolshed/compare/v0.0.19...v0.0.20) (2026-12-29)
 
 ### Bug Fixes
