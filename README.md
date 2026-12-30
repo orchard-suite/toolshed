@@ -269,7 +269,7 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `TOOLSHED_REPO` | The repository the shed is reviewed in: `github:<owner>/<repo>` or `gitlab:<host>/<path>`. With it, an admin token may give and take tools. Empty only reads. |
 | `TOOLSHED_REPO_BRANCH`, `TOOLSHED_REPO_PATH` | The branch, `main` when empty, and the shed file's path there. |
 | `TOOLSHED_REPO_TOKEN` | A token that may write that repository. Also `TOOLSHED_REPO_TOKEN_FILE`. |
-| `TOOLSHED_REPO_APP_ID`, `TOOLSHED_REPO_APP_INSTALLATION`, `TOOLSHED_REPO_APP_KEY` | A GitHub App in place of a token: its id, its installation, and its private key, which also takes `_FILE`. |
+| `TOOLSHED_REPO_APP_ID`, `TOOLSHED_REPO_APP_INSTALLATION`, `TOOLSHED_REPO_APP_KEY` | A GitHub App in place of a token: its id, its installation, and its private key, which also takes `_FILE`. Grant it Single file, read and write, for the shed file and its pins file, and it can write nothing else. |
 | `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |
 | `DEVICE_CA_FILE` | The estate's device authority, PEM. Empty turns the device door off. |
 | `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |

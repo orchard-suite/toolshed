@@ -253,7 +253,10 @@ func (a *appToken) get(ctx context.Context) (string, error) {
 		Token   string    `json:"token"`
 		Expires time.Time `json:"expires_at"`
 	}
-	body := map[string]any{"repositories": []string{a.repo.path[strings.Index(a.repo.path, "/")+1:]}, "permissions": map[string]string{"contents": "write"}}
+	// The token carries what the app was granted, for this repository
+	// alone: an app granted the shed and pins files by path (GitHub's
+	// Single file permission) can write nothing else.
+	body := map[string]any{"repositories": []string{a.repo.path[strings.Index(a.repo.path, "/")+1:]}}
 	if err := a.repo.call(ctx, http.MethodPost, "/app/installations/"+url.PathEscape(a.installation)+"/access_tokens", unsigned+"."+base64.RawURLEncoding.EncodeToString(sig), body, &got); err != nil {
 		return "", err
 	}
