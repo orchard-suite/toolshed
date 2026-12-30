@@ -34,6 +34,12 @@ type Intune struct {
 	// settings than everyone gets, the first ring that lists a person
 	// winning.
 	SettingsRings []SettingsRing `yaml:"settingsRings,omitempty" json:"settingsRings,omitempty"`
+	// Keeper is the command line that keeps laptops' tools, Tender, where
+	// Keep or a settings ring has it do so.
+	Keeper string `yaml:"keeper,omitempty" json:"keeper,omitempty"`
+	// Keep is how the laptops of everyone no settings ring lists get
+	// their tools: empty from the packs, beside, or alone.
+	Keep string `yaml:"keep,omitempty" json:"keep,omitempty"`
 	// MacBin is where command lines land on a Mac.
 	MacBin string `yaml:"macBin,omitempty" json:"macBin,omitempty"`
 	// WindowsBin is where command lines land on Windows; it is put on
@@ -68,7 +74,7 @@ func (i Intune) WithDefaults() Intune {
 var (
 	guid    = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	hhmm    = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	ownKeys = []string{"extraKnownMarketplaces"}
+	ownKeys = []string{"extraKnownMarketplaces", "policyHelper"}
 )
 
 func (s *Shed) checkInstallers() Invalid {
@@ -95,6 +101,7 @@ func (s *Shed) checkInstallers() Invalid {
 	}
 	out = append(out, checkSettings(p+".settings", in.Settings)...)
 	out = append(out, checkSettingsRings(p, in.SettingsRings)...)
+	out = append(out, s.checkKeep(in)...)
 	for i, m := range s.Marketplaces {
 		if strings.HasPrefix(m.Source, "github:") {
 			continue

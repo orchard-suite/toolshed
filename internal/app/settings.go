@@ -25,11 +25,15 @@ type Settings struct {
 	// Ask is where a change that needs a second yes is asked for: an
 	// Orrery's machine port, the origin people open it at, the action to
 	// run, and the token to ask with. Empty refuses such a change.
-	Ask          string
-	AskWeb       string
-	AskAction    string
-	AskToken     string
-	Tokens       string
+	Ask       string
+	AskWeb    string
+	AskAction string
+	AskToken  string
+	Tokens    string
+	// List is the estate's signed list in its registry,
+	// <registry>/<repository>:<tag>. With one, a machine's Tender keeps
+	// its person's tools; empty, machines only report.
+	List         string
 	DeviceCAFile string
 	DeviceIDFrom string
 	DevicePerson string
@@ -64,6 +68,7 @@ func Load(getenv func(string) string) (Settings, error) {
 		AskAction:    getenv("TOOLSHED_ASK_ACTION"),
 		AskToken:     secret("TOOLSHED_ASK_TOKEN"),
 		Tokens:       secret("TOOLSHED_TOKENS"),
+		List:         getenv("TOOLSHED_LIST"),
 		DeviceCAFile: getenv("DEVICE_CA_FILE"),
 		DeviceIDFrom: getenv("DEVICE_ID_FROM"),
 		DevicePerson: getenv("DEVICE_PERSON_FROM"),
@@ -96,6 +101,9 @@ func Load(getenv func(string) string) (Settings, error) {
 	}
 	if s.DeviceCAFile != "" && s.PublicURL == "" {
 		errs = append(errs, errors.New("DEVICE_CA_FILE: the device door checks each post's audience against PUBLIC_URL; set it too"))
+	}
+	if s.List != "" && s.DeviceCAFile == "" {
+		errs = append(errs, errors.New("TOOLSHED_LIST: machines ask for it at the device door; set DEVICE_CA_FILE too"))
 	}
 	if v := getenv("TOOLSHED_REPORT_EVERY_MINUTES"); v != "" {
 		n, err := strconv.Atoi(v)

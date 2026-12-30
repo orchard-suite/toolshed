@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/orchard-suite/toolshed/reader"
+	"github.com/orchard-suite/toolshed/reader/keep"
 )
 
 // Kinds of tool a shed admits.
@@ -81,7 +82,7 @@ type Shed struct {
 
 // Kept is the marketplace Tender keeps on a machine, a folder holding the
 // plugins its person is given: a plugin from it came from the shed.
-const Kept = "toolshed"
+const Kept = keep.Market
 
 // Marketplace is a marketplace plugins may come from.
 type Marketplace struct {

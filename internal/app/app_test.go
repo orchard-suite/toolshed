@@ -22,6 +22,7 @@ import (
 
 	"github.com/orchard-suite/toolshed/internal/gate"
 	"github.com/orchard-suite/toolshed/internal/machines/pgtest"
+	"github.com/orchard-suite/toolshed/internal/ports/registry"
 	"github.com/orchard-suite/toolshed/internal/tender"
 	"github.com/orchard-suite/toolshed/reader"
 )
@@ -298,6 +299,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 // written by hand. TOOLSHED_WRITE_OPENAPI=1 writes it again.
 func TestDefinition(t *testing.T) {
 	h := start(t)
+	h.app.Lists = &registry.Lists{} // an estate that keeps its machines has two routes more
 	def := h.app.Definition()
 	def["info"].(map[string]any)["version"] = "see VERSION"
 	got, err := yaml.Marshal(def)

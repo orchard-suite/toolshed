@@ -55,7 +55,7 @@ func policies(s *shed.Shed, in shed.Intune, laptops []string) ([]Object, error) 
 		ringed = append(ringed, r.Groups...)
 	}
 	if len(laptops) > 0 {
-		o, err := policy(in, "", base, "", laptops, unique(ringed))
+		o, err := policy(s, in, shed.SettingsRing{Keep: in.Keep, Groups: laptops}, base, "", unique(ringed))
 		if err != nil {
 			return nil, err
 		}
@@ -66,7 +66,7 @@ func policies(s *shed.Shed, in shed.Intune, laptops []string) ([]Object, error) 
 		if err != nil {
 			return nil, fmt.Errorf("settings ring %s: codex: %w", r.Name, err)
 		}
-		o, err := policy(in, r.Name, shed.Layer(base, r.Settings), codex, unique(r.Groups), unique(out))
+		o, err := policy(s, in, r, shed.Layer(base, r.Settings), codex, unique(out))
 		if err != nil {
 			return nil, fmt.Errorf("settings ring %s: %w", r.Name, err)
 		}
@@ -76,11 +76,14 @@ func policies(s *shed.Shed, in shed.Intune, laptops []string) ([]Object, error) 
 	return objs, nil
 }
 
-// policy is one Claude Code policy as a macOS profile and a Windows
-// remediation, and a Codex config's macOS profile when it has one. The
-// Windows remediation keeps both harnesses: it writes the Codex config
-// into each person's profile, or removes the one it wrote.
-func policy(in shed.Intune, ring string, settings map[string]any, codex string, groups, exclude []string) ([]Object, error) {
+// policy is a ring's Claude Code policy as a macOS profile and a Windows
+// remediation, a Codex config's macOS profile when it has one, and what
+// Tender needs to keep the ring's laptops when it does. The Windows
+// remediation keeps both harnesses: it writes the Codex config into each
+// person's profile, or removes the one it wrote. The base is a ring with
+// no name.
+func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, settings map[string]any, codex string, exclude []string) ([]Object, error) {
+	groups := unique(r.Groups)
 	js, err := json.Marshal(settings)
 	if err != nil {
 		return nil, err
@@ -89,29 +92,49 @@ func policy(in shed.Intune, ring string, settings map[string]any, codex string, 
 	if err != nil {
 		return nil, err
 	}
-	ps, err := fill("policy-windows.ps1", powershell, map[string]string{
+	name := func(what, os string) string {
+		if r.Name == "" {
+			return in.Prefix + " | " + what + " (" + os + ")"
+		}
+		return in.Prefix + " | " + what + " | " + r.Name + " (" + os + ")"
+	}
+	vars := map[string]string{
 		"SETTINGS": base64.StdEncoding.EncodeToString(js),
 		"CODEX":    base64.StdEncoding.EncodeToString([]byte(codex)),
-	})
+		"HELPER":   "",
+		"STARTED":  "",
+	}
+	var out []Object
+	if r.Keep == shed.Alone {
+		// A Mac's profile would win over the settings that name the
+		// helper, which the keeper's script writes on the machine itself.
+		started, err := json.Marshal(shed.Layer(settings, starter(windowsHelper(in))))
+		if err != nil {
+			return nil, err
+		}
+		vars["HELPER"], vars["STARTED"] = windowsHelper(in), base64.StdEncoding.EncodeToString(started)
+	} else {
+		out = append(out, preferences(name("Claude Code policy", "macOS"), MacBundle, "claude-code.xml", keys, groups, exclude))
+	}
+	ps, err := fill("policy-windows.ps1", powershell, vars)
 	if err != nil {
 		return nil, err
 	}
-	name := func(what, os string) string {
-		if ring == "" {
-			return in.Prefix + " | " + what + " (" + os + ")"
-		}
-		return in.Prefix + " | " + what + " | " + ring + " (" + os + ")"
-	}
-	out := []Object{
-		preferences(name("Claude Code policy", "macOS"), MacBundle, "claude-code.xml", keys, groups, exclude),
-		health(in, name("Claude Code policy", "Windows"), ps, groups),
-	}
-	out[1].Exclude = exclude
+	windows := health(in, name("Claude Code policy", "Windows"), ps, groups)
+	windows.Exclude = exclude
+	out = append(out, windows)
 	if codex != "" {
 		keys := "<key>config_toml_base64</key><string>" + base64.StdEncoding.EncodeToString([]byte(codex)) + "</string>"
 		out = append(out, preferences(name("Codex config", "macOS"), CodexMacBundle, "codex.xml", keys, groups, exclude))
 	}
-	return out, nil
+	if r.Keep == "" {
+		return out, nil
+	}
+	kept, err := kept(s, in, r.Keep, js, name)
+	for i := range kept {
+		kept[i].Groups, kept[i].Exclude = groups, exclude
+	}
+	return append(out, kept...), err
 }
 
 // preferences is a macOS app configuration: keys for one preference

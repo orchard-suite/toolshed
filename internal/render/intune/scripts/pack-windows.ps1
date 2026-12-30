@@ -234,6 +234,7 @@ foreach ($t in $Tools) {
   }
   if ($Fix) { Set-Content -NoNewline -Path $mark -Value "$version$svc" }
 }
+#KEEP
 foreach ($m in Get-ChildItem -File $State -ErrorAction SilentlyContinue) {
   if ($wantTools.ContainsKey($m.Name)) { continue }
   if (-not $Fix) { $script:Lacks += "remove $($m.Name)"; continue }

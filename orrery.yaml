@@ -62,6 +62,14 @@ features:
   since: 0.0.22
   surfaces:
     api: ["POST /v1/holdings", "POST /v1/changes", "GET /v1/moves"]
+- id: keep
+  title: A laptop holds its person's tools
+  domain: machines
+  status: released
+  since: 0.0.27
+  surfaces:
+    api: ["GET /tender/v1/readers/toolshed/tools", "GET /tender/v1/readers/toolshed/files/{sha256}"]
+    commands: [toolshed list build, toolshed list sign, toolshed list push]
 - id: second-yes
   title: A give that waits for a second yes
   domain: shed

@@ -48,6 +48,9 @@ spec:
             {{- if .Values.device.caConfigMap }}
             - {name: device-ca, mountPath: /etc/toolshed/device, readOnly: true}
             {{- end }}
+            {{- if .Values.list.pullSecret }}
+            - {name: registry, mountPath: /etc/toolshed/registry, readOnly: true}
+            {{- end }}
       volumes:
         {{- if .Values.shedConfigMap }}
         - name: shed
@@ -56,4 +59,10 @@ spec:
         {{- if .Values.device.caConfigMap }}
         - name: device-ca
           configMap: {name: {{ .Values.device.caConfigMap }}}
+        {{- end }}
+        {{- if .Values.list.pullSecret }}
+        - name: registry
+          secret:
+            secretName: {{ .Values.list.pullSecret }}
+            items: [{key: .dockerconfigjson, path: config.json}]
         {{- end }}

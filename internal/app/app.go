@@ -23,6 +23,7 @@ import (
 	"github.com/orchard-suite/toolshed/internal/obs"
 	"github.com/orchard-suite/toolshed/internal/ports/entra"
 	"github.com/orchard-suite/toolshed/internal/ports/orrery"
+	"github.com/orchard-suite/toolshed/internal/ports/registry"
 	"github.com/orchard-suite/toolshed/internal/ports/shedfile"
 	"github.com/orchard-suite/toolshed/internal/tender"
 )
@@ -37,6 +38,8 @@ type App struct {
 	Metrics  *obs.Metrics
 	Gate     *gate.Gate
 	Devices  *device.Door
+	// Lists is the estate's signed list; nil when it has none.
+	Lists    tender.Lists
 	draining atomic.Bool
 }
 
@@ -115,6 +118,13 @@ func New(s Settings, version string, log *slog.Logger, store *machines.Store) (*
 	} else {
 		log.Info("tender.off", "component", "tender", "reason", "DEVICE_CA_FILE is not set, so no machine can report")
 	}
+	if s.List != "" {
+		if a.Lists, err = registry.Open(ctx, s.List, time.Minute, log); err != nil {
+			return nil, fmt.Errorf("TOOLSHED_LIST: %w", err)
+		}
+	} else {
+		log.Info("list.off", "component", "list", "reason", "TOOLSHED_LIST is not set, so Tender keeps no machine's tools")
+	}
 	return a, nil
 }
 
@@ -127,6 +137,13 @@ func (a *App) Routes() []api.Route {
 			api.Route{Method: "GET", Path: tender.Path, Role: "device", Summary: "A device asks whether Toolshed takes its agent-tooling report, and how often", Answer: "accept, version (the newest the device lists in Tender-Versions, else 1), every, and look: the command lines and apps to look for", Handler: h},
 			api.Route{Method: "POST", Path: tender.Path, Role: "device", Summary: "A device posts its agent-tooling report, which replaces its last", Answer: "Kept", Handler: h},
 		)
+		if a.Lists != nil {
+			k := tender.Keep{Lists: a.Lists, Held: a.Machines.HeldOnLaptop, Kept: a.Store.Kept, Log: a.Log}
+			routes = append(routes,
+				api.Route{Method: "GET", Path: tender.ToolsPath, Role: "device", Summary: "A device asks which tools its person holds; If-None-Match with the last ETag answers 304 when nothing changed", Answer: "person, list (the estate's signed list, base64), signature (base64), and held: the ids of the tools the person holds", Handler: a.Devices.Wrap(http.HandlerFunc(k.Tools))},
+				api.Route{Method: "GET", Path: tender.FilesPath, Role: "device", Summary: "A device gets a file of a tool its person holds, by its sha256", Answer: "The file's bytes", Handler: a.Devices.Wrap(http.HandlerFunc(k.File))},
+			)
+		}
 	}
 	routes = append(routes,
 		api.Route{Method: "POST", Path: "/mcp", Role: gate.Viewer, Summary: "The agent tools, over MCP's streamable HTTP", Answer: "An MCP answer", Handler: a.Gate.Need(gate.Viewer, a.mcp())},
@@ -191,6 +208,9 @@ func (a *App) Serve(ctx context.Context) error {
 	watch, stop := context.WithCancel(ctx)
 	defer stop()
 	go a.Machines.Watch(watch)
+	if l, ok := a.Lists.(interface{ Watch(context.Context) }); ok {
+		go l.Watch(watch)
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.Log.Info("serve.started", "component", "app", "addr", a.Settings.Addr, "tender", a.Devices != nil)

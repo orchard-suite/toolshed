@@ -18,6 +18,12 @@
 - name: TOOLSHED_ASK_TOKEN
   valueFrom: {secretKeyRef: {name: {{ required "ask.secret names the Secret with TOOLSHED_ASK_TOKEN" .Values.ask.secret }}, key: TOOLSHED_ASK_TOKEN}}
 {{- end }}
+{{- if .Values.list.ref }}
+- {name: TOOLSHED_LIST, value: {{ .Values.list.ref | quote }}}
+{{- if .Values.list.pullSecret }}
+- {name: DOCKER_CONFIG, value: /etc/toolshed/registry}
+{{- end }}
+{{- end }}
 {{- if .Values.device.caConfigMap }}
 - {name: DEVICE_CA_FILE, value: /etc/toolshed/device/ca.pem}
 - {name: DEVICE_ID_FROM, value: {{ .Values.device.idFrom | quote }}}

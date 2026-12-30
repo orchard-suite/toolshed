@@ -273,7 +273,16 @@ func items(rep reader.Report) []Row {
 		}
 		out = append(out, Row{Kind: kind, Name: a.Name, Have: a.Version, Source: a.Via})
 	}
+	kept := map[string]bool{}
 	for _, p := range rep.Plugins {
+		kept[p.Name] = kept[p.Name] || p.Marketplace == shed.Kept
+	}
+	for _, p := range rep.Plugins {
+		// Tender switches off the copy a plugin had before it kept it, so
+		// nothing starts from that one.
+		if !p.Enabled && p.Marketplace != shed.Kept && kept[p.Name] {
+			continue
+		}
 		out = append(out, Row{Kind: shed.Plugin, Harness: p.Harness, Name: p.Name, Have: p.Version, Source: p.Marketplace, Scope: p.Scope, Off: !p.Enabled})
 	}
 	for _, sk := range rep.Skills {

@@ -36,6 +36,15 @@ const usage = `toolshed <command>
                             shed's laptop packs, and change nothing
   intune apply <file>       make Intune hold them (ORC-0078); signs in
                             with GRAPH_TOKEN or the workload identity
+  list build <file> <laid> <out>
+                            make the list Tender keeps machines by from
+                            a shed file and a folder its tools' files are
+                            laid in, <kind>/<name>/<version>/
+  list sign <out> --public <pem> (--vault-key <address> | --key-file <pem>)
+                            sign it with the estate's key; a vault is
+                            signed in to with VAULT_TOKEN or the workload
+                            identity
+  list push <out> <ref>     put it and its files in the estate's registry
   version                   print the version
 `
 
@@ -79,6 +88,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		return intuneCommand(args[1], args[2], stdout, stderr)
+	case "list":
+		return listCommand(args[1:], stdout, stderr)
 	case "serve", "migrate":
 		return service(args[0], stderr)
 	}

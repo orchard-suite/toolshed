@@ -95,6 +95,40 @@ paths:
                     description: The error body
             summary: A device posts its agent-tooling report, which replaces its last
             x-required-role: device
+    /tender/v1/readers/toolshed/files/{sha256}:
+        get:
+            operationId: getTenderV1ReadersToolshedFilesSha256
+            parameters:
+                - in: path
+                  name: sha256
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: The file's bytes
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: A device gets a file of a tool its person holds, by its sha256
+            x-required-role: device
+    /tender/v1/readers/toolshed/tools:
+        get:
+            operationId: getTenderV1ReadersToolshedTools
+            responses:
+                "200":
+                    description: 'person, list (the estate''s signed list, base64), signature (base64), and held: the ids of the tools the person holds'
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: A device asks which tools its person holds; If-None-Match with the last ETag answers 304 when nothing changed
+            x-required-role: device
     /v1/asks/{id}/accept:
         post:
             operationId: postV1AsksIdAccept

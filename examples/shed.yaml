@@ -132,6 +132,10 @@ installers:
     settings:
       env:
         CATALOG_URL: https://catalog.example.com
+    # The tool that keeps laptops on their person's tools. `keep: beside`,
+    # here or on a ring, has it do so while the packs still install;
+    # `alone` takes the packs off those laptops.
+    keeper: tender
     # Settings rings move people, a group at a time, onto settings
     # beyond what everyone gets. Each ring's Claude Code settings are
     # layered onto the settings above (objects merge key by key, lists
@@ -142,6 +146,7 @@ installers:
     settingsRings:
       - name: gateway token
         groups: [00000000-0000-4000-8000-0000000000a1]
+        keep: beside
         settings:
           apiKeyHelper: /usr/local/bin/gateway-token
           env:
