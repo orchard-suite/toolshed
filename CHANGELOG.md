@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.22](https://github.com/orchard-suite/toolshed/compare/v0.0.21...v0.0.22) (2026-12-30)
+
+### Features
+
+* **toolshed:** give and take tools one at a time ([5286b2a](https://github.com/orchard-suite/toolshed/commit/5286b2ab36d189bbf607016de6b2df9e8af6b0e1))
+
 ## [0.0.21](https://github.com/orchard-suite/toolshed/compare/v0.0.20...v0.0.21) (2026-12-30)
 
 ### Features
