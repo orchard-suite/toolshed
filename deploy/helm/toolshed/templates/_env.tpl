@@ -11,14 +11,12 @@
 {{- if .Values.shedConfigMap }}
 - {name: TOOLSHED_SHED_FILE, value: /etc/toolshed/shed/shed.yaml}
 {{- end }}
-{{- if .Values.repo.address }}
-- {name: TOOLSHED_REPO, value: {{ .Values.repo.address | quote }}}
-- {name: TOOLSHED_REPO_BRANCH, value: {{ .Values.repo.branch | quote }}}
-- {name: TOOLSHED_REPO_PATH, value: {{ .Values.repo.path | quote }}}
-{{- range list "TOOLSHED_REPO_TOKEN" "TOOLSHED_REPO_APP_ID" "TOOLSHED_REPO_APP_INSTALLATION" "TOOLSHED_REPO_APP_KEY" }}
-- name: {{ . }}
-  valueFrom: {secretKeyRef: {name: {{ required "repo.secret names the Secret Toolshed signs in to the repository with" $.Values.repo.secret }}, key: {{ . }}, optional: true}}
-{{- end }}
+{{- if .Values.ask.url }}
+- {name: TOOLSHED_ASK_URL, value: {{ .Values.ask.url | quote }}}
+- {name: TOOLSHED_ASK_WEB, value: {{ .Values.ask.web | quote }}}
+- {name: TOOLSHED_ASK_ACTION, value: {{ .Values.ask.action | quote }}}
+- name: TOOLSHED_ASK_TOKEN
+  valueFrom: {secretKeyRef: {name: {{ required "ask.secret names the Secret with TOOLSHED_ASK_TOKEN" .Values.ask.secret }}, key: TOOLSHED_ASK_TOKEN}}
 {{- end }}
 {{- if .Values.device.caConfigMap }}
 - {name: DEVICE_CA_FILE, value: /etc/toolshed/device/ca.pem}

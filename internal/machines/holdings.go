@@ -1,36 +1,32 @@
 package machines
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/orchard-suite/toolshed/internal/api"
-	"github.com/orchard-suite/toolshed/internal/ports/forge"
 	"github.com/orchard-suite/toolshed/internal/shed"
 )
-
-// Repo is the port the shed file is changed through: the repository
-// people review it in.
-type Repo interface {
-	Read(ctx context.Context, path string) (forge.File, error)
-	Write(ctx context.Context, path string, content []byte, rev, message string) (string, error)
-}
 
 // Holdings is what each of many people holds, in one answer. A pack is
 // named, and GET /v1/shed says what is in it.
 type Holdings struct {
 	ShedDigest string `json:"shedDigest"`
-	// Changes says whether this Toolshed can give and take tools.
+	// Changes says this Toolshed gives and takes tools; it always does.
 	Changes bool           `json:"changes"`
 	People  []PersonHolds  `json:"people"`
 	Groups  []GroupHolding `json:"groups"`
+	// Waiting is every change that waits for a second yes, whoever it is
+	// for.
+	Waiting []Ask `json:"waiting"`
 }
 
 // PersonHolds is one person's packs by target, and what was taken from
@@ -40,6 +36,11 @@ type PersonHolds struct {
 	Laptop  []shed.Assigned `json:"laptop"`
 	Session []shed.Assigned `json:"session"`
 	Taken   Taken           `json:"taken"`
+	// Presses is who last gave or took each tool of theirs by itself.
+	Presses []Press `json:"presses"`
+	// Unkept says a computer of theirs does not follow a press yet:
+	// Tender does not keep its tools.
+	Unkept bool `json:"unkept"`
 	// Error says why the person's groups could not be read; nothing else
 	// is then known.
 	Error string `json:"error,omitempty"`
@@ -54,8 +55,9 @@ type Taken struct {
 // GroupHolding is what a directory group's own packs hold: the packs
 // with a ring that names it.
 type GroupHolding struct {
-	Group string   `json:"group"`
-	Packs []string `json:"packs"`
+	Group   string   `json:"group"`
+	Packs   []string `json:"packs"`
+	Presses []Press  `json:"presses"`
 }
 
 const (
@@ -75,7 +77,7 @@ func (m *Machines) HoldingsFor(ctx context.Context, people, groups []string) (Ho
 		}
 	}
 	s := m.Sheds.Current()
-	out := Holdings{ShedDigest: s.Digest, Changes: m.Repo != nil, People: make([]PersonHolds, len(people)), Groups: []GroupHolding{}}
+	out := Holdings{ShedDigest: s.Digest, Changes: true, People: make([]PersonHolds, len(people)), Groups: []GroupHolding{}}
 	var wg sync.WaitGroup
 	turn := make(chan struct{}, atOnce)
 	for i, person := range people {
@@ -87,7 +89,7 @@ func (m *Machines) HoldingsFor(ctx context.Context, people, groups []string) (Ho
 	}
 	wg.Wait()
 	for _, g := range groups {
-		h := GroupHolding{Group: g, Packs: []string{}}
+		h := GroupHolding{Group: g, Packs: []string{}, Presses: []Press{}}
 		for _, pk := range s.Packs {
 			if slices.ContainsFunc(pk.Rings, func(r shed.Ring) bool {
 				return slices.ContainsFunc(r.Groups, func(id string) bool { return strings.EqualFold(id, g) })
@@ -97,11 +99,39 @@ func (m *Machines) HoldingsFor(ctx context.Context, people, groups []string) (Ho
 		}
 		out.Groups = append(out.Groups, h)
 	}
+	if err := m.history(ctx, &out, people, groups); err != nil {
+		return Holdings{}, err
+	}
 	return out, ctx.Err()
 }
 
+// history adds who pressed what, what waits, and whose computer follows.
+func (m *Machines) history(ctx context.Context, out *Holdings, people, groups []string) error {
+	presses, err := m.Store.Presses(ctx, people, groups)
+	if err != nil {
+		return err
+	}
+	if out.Waiting, err = m.Store.Asks(ctx); err != nil {
+		return err
+	}
+	unkept := map[string]bool{}
+	if len(people) > 0 {
+		if unkept, err = m.Store.Unkept(ctx, people); err != nil {
+			return err
+		}
+	}
+	for i, p := range people {
+		out.People[i].Presses = append(out.People[i].Presses, presses[strings.ToLower(p)]...)
+		out.People[i].Unkept = unkept[strings.ToLower(p)]
+	}
+	for i, g := range groups {
+		out.Groups[i].Presses = append(out.Groups[i].Presses, presses[strings.ToLower(g)]...)
+	}
+	return m.Store.Know(ctx, people)
+}
+
 func (m *Machines) holds(ctx context.Context, s *shed.Shed, person string) PersonHolds {
-	h := PersonHolds{Person: person, Laptop: []shed.Assigned{}, Session: []shed.Assigned{}, Taken: Taken{Tools: []string{}, Shelf: []string{}}}
+	h := PersonHolds{Person: person, Laptop: []shed.Assigned{}, Session: []shed.Assigned{}, Taken: Taken{Tools: []string{}, Shelf: []string{}}, Presses: []Press{}}
 	member, err := m.memberOf(ctx, s, person)
 	if err != nil {
 		h.Error = err.Error()
@@ -121,11 +151,11 @@ func (m *Machines) holds(ctx context.Context, s *shed.Shed, person string) Perso
 	return h
 }
 
-// memberOf reads which of every group the shed names a person is in, in
-// one ask of the directory.
-func (m *Machines) memberOf(ctx context.Context, s *shed.Shed, person string) (map[string]bool, error) {
-	groups := s.Groups(shed.Session)
-	for _, g := range s.Groups(shed.Laptop) {
+// memberOf reads which of every group the shed names, and of also, a
+// person is in, in one ask of the directory.
+func (m *Machines) memberOf(ctx context.Context, s *shed.Shed, person string, also ...string) (map[string]bool, error) {
+	groups := allGroups(s)
+	for _, g := range also {
 		if !slices.Contains(groups, g) {
 			groups = append(groups, g)
 		}
@@ -136,137 +166,6 @@ func (m *Machines) memberOf(ctx context.Context, s *shed.Shed, person string) (m
 		member = map[string]bool{}
 	}
 	return member, err
-}
-
-// ErrNoRepo is a change asked of a Toolshed that was given no repository
-// to write the grants in, and ErrNoGrants one asked where the shed names
-// no grants file.
-var (
-	ErrNoRepo   = errors.New("this Toolshed was given no repository to write what was given in: set TOOLSHED_REPO")
-	ErrNoGrants = errors.New("the shed names no grants file, so nothing can be given or taken here: add `grants: grants.yaml` to it")
-)
-
-// Changed is a change that was made.
-type Changed struct {
-	// Changed is false when the shed already stood that way.
-	Changed bool `json:"changed"`
-	// URL is the commit's page.
-	URL string `json:"url,omitempty"`
-	// Laptop names what a person or a group still holds on a computer
-	// after a take: an installer hands out whole packs there.
-	Laptop []string `json:"laptop"`
-}
-
-// Change gives and takes tools: it writes the grants file in the
-// repository the shed is reviewed in, checked with the shed as any is.
-// What a machine holds follows once the estate delivers the file.
-func (m *Machines) Change(ctx context.Context, changes []shed.Change, why string) (Changed, error) {
-	if m.Repo == nil {
-		return Changed{}, ErrNoRepo
-	}
-	if len(changes) == 0 || len(changes) > 200 {
-		return Changed{}, AskError("changes holds 1 to 200 changes")
-	}
-	// Two changes at once are settled by the forge: the later write is
-	// refused, read again, and made on top.
-	for range 3 {
-		done, err := m.change(ctx, changes, why)
-		if !errors.Is(err, forge.ErrMoved) {
-			return done, err
-		}
-	}
-	return Changed{}, forge.ErrMoved
-}
-
-func (m *Machines) change(ctx context.Context, changes []shed.Change, why string) (Changed, error) {
-	now := m.Sheds.Current()
-	if now.GrantsFile == "" {
-		return Changed{}, ErrNoGrants
-	}
-	file, err := m.Repo.Read(ctx, m.RepoPath)
-	if err != nil {
-		return Changed{}, fmt.Errorf("read the grants: %w", err)
-	}
-	// The shed in effect, beside the newest grants: a give on its way out
-	// is already counted.
-	s, err := now.WithGrants(file.Content)
-	if err != nil {
-		return Changed{}, err
-	}
-	grants, err := s.Apply(changes, func(person string) (map[string]bool, error) { return m.memberOf(ctx, s, person) })
-	if err != nil {
-		return Changed{}, err
-	}
-	out := Changed{Laptop: m.stays(ctx, s, changes)}
-	if reflect.DeepEqual(grants, shed.Grants{Given: orEmpty(s.Grants.Given), Taken: orEmpty(s.Grants.Taken)}) {
-		return out, nil
-	}
-	next, err := grants.Encode()
-	if err != nil {
-		return Changed{}, err
-	}
-	if _, err := s.WithGrants(next); err != nil {
-		return Changed{}, err
-	}
-	url, err := m.Repo.Write(ctx, m.RepoPath, next, file.Rev, message(changes, why))
-	if err != nil {
-		return Changed{}, err
-	}
-	out.Changed, out.URL = true, url
-	return out, nil
-}
-
-func orEmpty(g []shed.Grant) []shed.Grant {
-	if g == nil {
-		return []shed.Grant{}
-	}
-	return g
-}
-
-// stays names each taken tool an installer keeps on a computer.
-func (m *Machines) stays(ctx context.Context, s *shed.Shed, changes []shed.Change) []string {
-	out := []string{}
-	for _, c := range changes {
-		if c.Give || c.Tool == "" {
-			continue
-		}
-		t, err := s.Tool(c.Tool)
-		if err != nil {
-			continue
-		}
-		member := map[string]bool{strings.ToLower(c.Group): true}
-		if c.Person != "" {
-			if member, err = m.memberOf(ctx, s, c.Person); err != nil {
-				continue
-			}
-		}
-		for _, h := range s.Holds(shed.Laptop, c.Person, member) {
-			if !slices.Contains(out, t.Name) && slices.ContainsFunc(h.Tools, func(x shed.Tool) bool { return x.ID() == t.ID() }) {
-				out = append(out, t.Name)
-			}
-		}
-	}
-	return out
-}
-
-// message is the commit's: what moved and why, never who for.
-func message(changes []shed.Change, why string) string {
-	verb, name := "take", changes[0].Tool
-	if changes[0].Give {
-		verb = "give"
-	}
-	if name == "" {
-		name = changes[0].Shelf
-	}
-	subject := verb + " " + strings.ReplaceAll(name, "/", " ")
-	if len(changes) > 1 {
-		subject = fmt.Sprintf("%s, and %d more", subject, len(changes)-1)
-	}
-	out := "chore(toolshed): " + subject
-	if why != "" {
-		out += "\n\n" + why
-	}
-	return out + "\n"
 }
 
 func (m *Machines) holdings(w http.ResponseWriter, r *http.Request) {
@@ -288,17 +187,48 @@ func (m *Machines) holdings(w http.ResponseWriter, r *http.Request) {
 func (m *Machines) changes(w http.ResponseWriter, r *http.Request) {
 	var ask struct {
 		Changes []shed.Change `json:"changes"`
+		By      string        `json:"by"`
 		Why     string        `json:"why"`
 	}
 	if !body(w, r, &ask) {
 		return
 	}
-	done, err := m.Change(r.Context(), ask.Changes, ask.Why)
+	done, err := m.Change(r.Context(), ask.Changes, ask.By, ask.Why)
 	if err != nil {
 		answer(w, r, err)
 		return
 	}
 	api.JSON(w, http.StatusOK, done)
+}
+
+func (m *Machines) accept(w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		By string `json:"by"`
+	}
+	if !body(w, r, &ask) {
+		return
+	}
+	done, err := m.Accept(r.Context(), r.PathValue("id"), ask.By)
+	if err != nil {
+		answer(w, r, err)
+		return
+	}
+	api.JSON(w, http.StatusOK, done)
+}
+
+func (m *Machines) moves(w http.ResponseWriter, r *http.Request) {
+	limit, ok := api.Limit(r)
+	after, err := strconv.ParseInt(cmp.Or(r.URL.Query().Get("after"), "0"), 10, 64)
+	if !ok || err != nil {
+		api.Fail(w, r, http.StatusBadRequest, api.Invalid, "limit is 1 to 500, and after is a move's serial.", nil)
+		return
+	}
+	items, err := m.Store.Moves(r.Context(), after, limit)
+	if err != nil {
+		answer(w, r, err)
+		return
+	}
+	api.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func body(w http.ResponseWriter, r *http.Request, into any) bool {
@@ -319,7 +249,9 @@ func answer(w http.ResponseWriter, r *http.Request, err error) {
 		api.Fail(w, r, http.StatusBadRequest, api.Invalid, ask.Error()+".", nil)
 	case errors.As(err, &refused):
 		api.Fail(w, r, http.StatusUnprocessableEntity, api.Invalid, refused.Error()+".", nil)
-	case errors.Is(err, ErrNoRepo), errors.Is(err, ErrNoGrants), errors.Is(err, forge.ErrMoved):
+	case errors.Is(err, ErrNotFound):
+		api.Fail(w, r, http.StatusNotFound, api.NotFound, "Nothing by that id was asked.", nil)
+	case errors.Is(err, ErrOver):
 		api.Fail(w, r, http.StatusConflict, api.Conflict, err.Error()+".", nil)
 	default:
 		api.Fail(w, r, http.StatusBadGateway, api.Unavailable, err.Error()+".", nil)

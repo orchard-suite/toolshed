@@ -95,26 +95,46 @@ paths:
                     description: The error body
             summary: A device posts its agent-tooling report, which replaces its last
             x-required-role: device
-    /v1/changes:
+    /v1/asks/{id}/accept:
         post:
-            operationId: postV1Changes
+            operationId: postV1AsksIdAccept
+            parameters:
+                - in: path
+                  name: id
+                  required: true
+                  schema:
+                    type: string
             responses:
                 "200":
-                    description: Whether the shed changed, the commit's page, and what stays on a computer
+                    description: The changes, done
                 default:
                     content:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: The error body
-            summary: Give tools to people and groups, or take them. The body is changes, each a person or a group, a tool or a shelf tool, and give, and why
+            summary: Make the changes that waited for a second yes, which the estate's approvals call once somebody says yes. The body is by, who said it
+            x-required-role: decider
+    /v1/changes:
+        post:
+            operationId: postV1Changes
+            responses:
+                "200":
+                    description: Whether anything changed, what a computer does not follow yet, and what waits for a second yes with the page it waits on
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: Give tools to people and groups, or take them, at once. The body is changes, each a person or a group, a tool or a shelf tool, and give; by, the email address of who asks; and why
             x-required-role: admin
     /v1/holdings:
         post:
             operationId: postV1Holdings
             responses:
                 "200":
-                    description: Each person's packs, by name, and what was taken from them
+                    description: Each person's packs, by name, what was taken from them, who gave or took each tool, and what waits for a second yes
                 default:
                     content:
                         application/json:
@@ -227,6 +247,31 @@ paths:
                                 $ref: '#/components/schemas/Error'
                     description: The error body
             summary: One machine set against its packs, worst rows first
+            x-required-role: viewer
+    /v1/moves:
+        get:
+            operationId: getV1Moves
+            parameters:
+                - description: The serial of the last move read
+                  in: query
+                  name: after
+                  schema:
+                    type: string
+                - description: ""
+                  in: query
+                  name: limit
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: Moves
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: People whose directory groups changed, and the tools that gave them and took from them, oldest first
             x-required-role: viewer
     /v1/openapi.json:
         get:

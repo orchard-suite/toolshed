@@ -18,11 +18,19 @@ import (
 	"github.com/orchard-suite/toolshed/internal/api"
 )
 
-// Roles, weakest first.
+// Roles. A viewer reads and an admin also changes. A decider reads
+// nothing: it only says that a change that waited got its yes.
 const (
-	Viewer = "viewer"
-	Admin  = "admin"
+	Viewer  = "viewer"
+	Admin   = "admin"
+	Decider = "decider"
 )
+
+// lets says whether a token of role holds is let through where need is
+// asked.
+func lets(holds, need string) bool { return holds == need || holds == Admin && need == Viewer }
+
+func isRole(r string) bool { return r == Viewer || r == Admin || r == Decider }
 
 // Prefix starts every service token, so a scanner and a person can tell
 // what leaked.
@@ -57,8 +65,8 @@ func Parse(s string) ([]Token, error) {
 			return nil, fmt.Errorf("want <name>:<role>:<sha256 hex>, got an entry with %d parts", len(parts))
 		}
 		name, role, hexed := parts[0], parts[1], parts[2]
-		if role != Viewer && role != Admin {
-			return nil, fmt.Errorf("token %s: role %q: want viewer or admin", name, role)
+		if !isRole(role) {
+			return nil, fmt.Errorf("token %s: role %q: want viewer, admin, or decider", name, role)
 		}
 		if names[name] {
 			return nil, fmt.Errorf("token %s is listed twice", name)
@@ -80,8 +88,8 @@ func New(tokens []Token) *Gate { return &Gate{tokens: tokens} }
 
 // Mint makes a new token and the settings line that admits it.
 func Mint(name, role string) (token, line string, err error) {
-	if role != Viewer && role != Admin {
-		return "", "", fmt.Errorf("role %q: want viewer or admin", role)
+	if !isRole(role) {
+		return "", "", fmt.Errorf("role %q: want viewer, admin, or decider", role)
 	}
 	if name == "" || strings.ContainsAny(name, ":;\n") {
 		return "", "", fmt.Errorf("a token's name is one word with no : or ;")
@@ -114,9 +122,9 @@ func (g *Gate) Need(role string, h http.Handler) http.Handler {
 			return
 		}
 		api.SetCaller(r.Context(), api.Caller{Kind: "service", Name: t.Name})
-		if role == Admin && t.Role != Admin {
+		if !lets(t.Role, role) {
 			g.seen(r.Context(), "forbidden")
-			api.Fail(w, r, http.StatusForbidden, api.Forbidden, "This needs the admin role; token "+t.Name+" holds viewer.", nil)
+			api.Fail(w, r, http.StatusForbidden, api.Forbidden, "This needs the "+role+" role; token "+t.Name+" holds "+t.Role+".", nil)
 			return
 		}
 		g.seen(r.Context(), "ok")

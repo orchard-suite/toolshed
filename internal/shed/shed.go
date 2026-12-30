@@ -64,21 +64,24 @@ type Shed struct {
 	// Installers holds what a renderer needs to hand a pack to one of
 	// the estate's installers.
 	Installers Installers `yaml:"installers,omitempty" json:"installers"`
-	// GrantsFile names the grants file beside the shed: the tools given or
-	// taken one at a time, which only Toolshed writes.
-	GrantsFile string `yaml:"grants,omitempty" json:"grantsFile,omitempty"`
-	// Grants are what that file holds. The given ones are among Packs
-	// too, once the file is read.
+	// Shelf says who each shelf tool is for, and at what level it is given,
+	// where the packs do not say.
+	Shelf []ShelfRule `yaml:"shelf,omitempty" json:"shelf,omitempty"`
+	// Grants are what was given and taken one at a time, which Toolshed's
+	// database keeps. The given ones are among Packs too (With).
 	Grants Grants `yaml:"-" json:"grants"`
 	// Digest is sha256:<hex> of the file's bytes, so a reader can tell
 	// which shed a comparison used.
 	Digest string `yaml:"-" json:"digest"`
 	// reviewed are the packs people wrote, before the grants joined them.
 	reviewed []Pack
-	// file and pins are the bytes read, so WithGrants can read the same
-	// shed again beside other grants.
-	file, pins []byte
+	// fileDigest is the digest of the files alone.
+	fileDigest string
 }
+
+// Kept is the marketplace Tender keeps on a machine, a folder holding the
+// plugins its person is given: a plugin from it came from the shed.
+const Kept = "toolshed"
 
 // Marketplace is a marketplace plugins may come from.
 type Marketplace struct {
@@ -125,6 +128,14 @@ type Tool struct {
 	// the names of its bundle, its entry among Windows' installed
 	// programs, or its MSIX package.
 	Aliases []string `yaml:"aliases,omitempty" json:"aliases,omitempty"`
+	// For is who the tool is meant for: everyone, or directory group ids.
+	// Left out, it is the people its packs already name. An admin gives
+	// one of them the tool with a press; anyone else waits for a second
+	// yes.
+	For []string `yaml:"for,omitempty,flow" json:"for,omitempty"`
+	// OwnKey marks a tool that signs in with a key of its own, not as the
+	// person who runs it. Giving one always waits for a second yes.
+	OwnKey bool `yaml:"ownKey,omitempty" json:"ownKey,omitempty"`
 }
 
 // Service is how a command line runs as each person's service. The tool
@@ -232,12 +243,8 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	if len(bad) > 0 {
 		return nil, bad
 	}
-	grants, bad := s.readGrants(read)
-	if len(bad) > 0 {
-		return nil, bad
-	}
-	s.file, s.pins = b, pins
-	s.Digest = digest(b, pins, grants)
+	s.fileDigest = digest(b, pins)
+	s.Digest = s.fileDigest
 	for i := range s.Tools {
 		t := &s.Tools[i]
 		if t.Harness == "" && t.harnessed() {
@@ -254,8 +261,8 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 		s.Packs = []Pack{}
 	}
 	s.reviewed = slices.Clone(s.Packs)
-	issues := s.applyGrants()
-	issues = append(issues, s.check()...)
+	issues := s.check()
+	issues = append(issues, s.checkFor()...)
 	issues = append(issues, s.checkInstallers()...)
 	if len(issues) > 0 {
 		return nil, issues
@@ -283,6 +290,9 @@ func (s *Shed) check() Invalid {
 		p := fmt.Sprintf("marketplaces[%d]", i)
 		if m.Name == "" {
 			add(p+".name", "is required")
+		}
+		if m.Name == Kept {
+			add(p+".name", "%s is the marketplace Tender keeps on each machine, so the shed cannot name one that", Kept)
 		}
 		if markets[m.Name] {
 			add(p+".name", "%q is listed twice", m.Name)
@@ -423,7 +433,7 @@ func (s *Shed) Tool(ref string) (Tool, error) {
 func (s *Shed) Groups(target string) []string {
 	var out []string
 	for _, g := range s.Grants.Taken {
-		if g := strings.ToLower(g.Group); target != Laptop && g != "" && !slices.Contains(out, g) {
+		if g := strings.ToLower(g.Group); g != "" && !slices.Contains(out, g) {
 			out = append(out, g)
 		}
 	}
@@ -450,6 +460,11 @@ func (s *Shed) For(target, person string, member map[string]bool) []Assigned {
 	var out []Assigned
 	for _, pk := range s.Packs {
 		if !slices.Contains(pk.Targets, target) {
+			continue
+		}
+		// A pack given to a group is its members' alone, so it is nobody's
+		// where membership was not read.
+		if pk.Given && pk.Person == "" && member == nil {
 			continue
 		}
 		for _, r := range pk.Rings {
@@ -556,10 +571,7 @@ type Holding struct {
 // as For takes it.
 func (s *Shed) Holds(target, person string, member map[string]bool) []Holding {
 	out := []Holding{}
-	var took, tookShelf map[string]bool
-	if target != Laptop {
-		took, tookShelf = s.TakenFrom(person, member)
-	}
+	took, tookShelf := s.TakenFrom(person, member)
 	for _, a := range s.For(target, person, member) {
 		pk, _ := s.Pack(a.Pack)
 		h := Holding{Assigned: a, Person: pk.Person, Tools: []Tool{}, Shelf: []ShelfTool{}}

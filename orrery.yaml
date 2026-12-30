@@ -20,7 +20,8 @@ provides:
   title: Toolshed agent tools
   kind: mcp
   description: toolshed_machines, toolshed_machine, toolshed_installs, and toolshed_shed, over MCP's streamable HTTP.
-consumes: []
+consumes:
+- github/orchard-suite/orrery/actions
 # Domains and features (decision 1011): what Toolshed lets people and
 # agents do, each feature with every door to it.
 domains:
@@ -60,7 +61,14 @@ features:
   status: released
   since: 0.0.22
   surfaces:
-    api: ["POST /v1/holdings", "POST /v1/changes"]
+    api: ["POST /v1/holdings", "POST /v1/changes", "GET /v1/moves"]
+- id: second-yes
+  title: A give that waits for a second yes
+  domain: shed
+  status: released
+  since: 0.1.0
+  surfaces:
+    api: ["POST /v1/asks/{id}/accept"]
 - id: shed
   title: The shed in effect
   domain: shed

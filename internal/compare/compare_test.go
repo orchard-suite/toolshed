@@ -55,7 +55,7 @@ func TestMachine(t *testing.T) {
 		MCPServers: []reader.MCPServer{{Harness: "claude_code", Name: "catalog", Transport: "http", Host: "catalog.example.com", Scope: "managed"}},
 	}
 	sh := testShed(t)
-	res := Machine(rep, sh, sh.For(shed.Laptop, "a@example.com", nil))
+	res := Machine(rep, sh, sh.Holds(shed.Laptop, "a@example.com", nil))
 	if len(res.Packs) != 1 || res.Packs[0].Pack != "laptop" {
 		t.Fatalf("packs %+v", res.Packs)
 	}

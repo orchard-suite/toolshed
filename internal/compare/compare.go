@@ -70,7 +70,7 @@ type Result struct {
 
 // Machine sets a report from a machine against the shed and the packs
 // it holds.
-func Machine(rep reader.Report, s *shed.Shed, packs []shed.Assigned) Result {
+func Machine(rep reader.Report, s *shed.Shed, packs []shed.Holding) Result {
 	return machine(rep, s, packs, true)
 }
 
@@ -81,19 +81,14 @@ func Unassigned(rep reader.Report, s *shed.Shed) Result {
 	return machine(rep, s, nil, false)
 }
 
-func machine(rep reader.Report, s *shed.Shed, packs []shed.Assigned, known bool) Result {
-	res := Result{Packs: packs, Rows: []Row{}, Counts: map[Status]int{}}
-	if res.Packs == nil {
-		res.Packs = []shed.Assigned{}
-	}
+func machine(rep reader.Report, s *shed.Shed, packs []shed.Holding, known bool) Result {
+	res := Result{Packs: []shed.Assigned{}, Rows: []Row{}, Counts: map[Status]int{}}
 	approved := map[string]string{} // tool id to the pack that hands it out
-	for _, a := range res.Packs {
-		pk, _ := s.Pack(a.Pack)
-		for _, ref := range pk.Tools {
-			if t, err := s.Tool(ref); err == nil {
-				if _, seen := approved[t.ID()]; !seen {
-					approved[t.ID()] = pk.Name
-				}
+	for _, h := range packs {
+		res.Packs = append(res.Packs, h.Assigned)
+		for _, t := range h.Tools {
+			if _, seen := approved[t.ID()]; !seen {
+				approved[t.ID()] = h.Pack
 			}
 		}
 	}
@@ -201,7 +196,7 @@ func want(t shed.Tool) string {
 func judge(c Row, t shed.Tool) Status {
 	switch t.Kind {
 	case shed.Plugin:
-		if !strings.EqualFold(c.Source, t.Marketplace) {
+		if !strings.EqualFold(c.Source, t.Marketplace) && c.Source != shed.Kept {
 			return WrongSource
 		}
 	case shed.MCPServer:
@@ -308,6 +303,7 @@ func marketplaces(rep reader.Report, s *shed.Shed) []Row {
 	for _, m := range rep.Marketplaces {
 		src, ok := named[strings.ToLower(m.Name)]
 		switch {
+		case m.Name == shed.Kept:
 		case !ok:
 			out = append(out, Row{Kind: "marketplace", Harness: m.Harness, Name: m.Name, Source: m.Source, Status: Unapproved})
 		case !strings.EqualFold(src, m.Source):

@@ -18,12 +18,12 @@ in the estate's Vantage hub) from its first commit.
 | `internal/app` | Settings, checked at start, and the wiring of the modules and the machine door. |
 | `internal/api` | The error body, request ids, the access log, cursors, and the route declarations `openapi.yaml` is generated from. |
 | `internal/gate` | Service tokens on the machine door. |
-| `internal/shed` | The shed file format: parse, check, and which packs a machine holds. |
+| `internal/shed` | The shed file format: parse, check, and which packs a machine holds, with what was given and taken laid on it. |
 | `internal/compare` | A report set against a shed. Pure: reads both, writes nothing. |
-| `internal/machines` | The domain: the store (the only code that writes its tables), routes, and agent tools. |
+| `internal/machines` | The domain: the store (the only code that writes its tables), what was given and taken and by whom, the asks that wait for a second yes, routes, and agent tools. |
 | `internal/tender` | Tender's ask and post, behind platformkit's device door. |
 | `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
-| `internal/ports/forge` | The repository port, on GitHub or GitLab: the grants file beside the shed, the one file Toolshed writes. |
+| `internal/ports/orrery` | The second-yes port: a change an administrator may not make alone is a run in the estate's Orrery. |
 | `internal/ports/cosign` | The signature port: whether a release carries its signer's keyless signature, asked of the `cosign` command. |
 | `internal/render/intune` | The Intune renderer (ORC-0078): the objects a shed's laptop packs need, the scripts they carry (`scripts/`), and apply over Microsoft Graph. |
 | `internal/azure` | Signing in as the pod's workload identity. |

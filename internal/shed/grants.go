@@ -1,36 +1,33 @@
 package shed
 
 import (
-	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-// Grants are the tools an administrator gave or took one at a time, from
-// a page of the estate's own. They are in a file beside the shed, which
-// the shed names with `grants`. Only Toolshed writes it, so an estate can
-// let that one file through where every other change is reviewed.
+// Grants are the tools an administrator gave or took one at a time.
+// Toolshed keeps them in its own database, as presses that name who made
+// each one; the shed file holds only what people reviewed.
 type Grants struct {
-	Given []Grant `yaml:"given,omitempty" json:"given"`
-	Taken []Grant `yaml:"taken,omitempty" json:"taken"`
+	Given []Grant `json:"given"`
+	Taken []Grant `json:"taken"`
 }
 
 // Grant is one person's or one directory group's tools. A given one is a
-// pack of theirs alone. A taken one takes its tools out of every pack a
-// session holds for them; a laptop's installer hands out whole packs by
-// group, so nothing here takes a tool off a laptop.
+// pack of theirs alone. A taken one takes its tools out of every pack
+// that would hand them over. A person's own grant wins over their group's.
 type Grant struct {
-	Person string `yaml:"person,omitempty" json:"person,omitempty"`
-	Group  string `yaml:"group,omitempty" json:"group,omitempty"`
-	// Name is the group's, for people who read the file and for the
-	// installer's objects.
-	Name  string      `yaml:"name,omitempty" json:"name,omitempty"`
-	Tools []string    `yaml:"tools,omitempty,flow" json:"tools,omitempty"`
-	Shelf []ShelfTool `yaml:"shelf,omitempty,flow" json:"shelf,omitempty"`
+	Person string `json:"person,omitempty"`
+	Group  string `json:"group,omitempty"`
+	// Name is the group's, for people who read it.
+	Name  string      `json:"name,omitempty"`
+	Tools []string    `json:"tools,omitempty"`
+	Shelf []ShelfTool `json:"shelf,omitempty"`
 }
 
 // key is who a grant is for.
@@ -38,118 +35,55 @@ func (g Grant) key() string { return strings.ToLower(g.Person + "|" + g.Group) }
 
 func (g Grant) empty() bool { return len(g.Tools) == 0 && len(g.Shelf) == 0 }
 
-type grantsFile struct {
-	Version int `yaml:"version"`
-	Grants  `yaml:",inline"`
-}
+func (g Grants) empty() bool { return len(g.Given) == 0 && len(g.Taken) == 0 }
 
-// readGrants reads the grants file the shed names, and answers its bytes.
-func (s *Shed) readGrants(read func(string) ([]byte, error)) ([]byte, Invalid) {
-	issue := func(format string, a ...any) Invalid {
-		return Invalid{{Path: "grants", Message: fmt.Sprintf(format, a...)}}
+// With is the same reviewed shed beside grants: each given one is a pack
+// too. A tool the shed no longer admits is nobody's, so taking one out of
+// the shed never waits on what was given. The digest moves with the
+// grants, so a reader can tell a shed from the one before a press.
+func (s *Shed) With(g Grants) *Shed {
+	out := *s
+	out.Packs, out.Grants, out.Digest = slices.Clone(s.reviewed), g, s.fileDigest
+	if g.empty() {
+		return &out
 	}
-	if s.GrantsFile == "" {
-		return nil, nil
-	}
-	if read == nil {
-		return nil, issue("a shed with grants is read from a file, beside its grants file")
-	}
-	if filepath.Base(s.GrantsFile) != s.GrantsFile || strings.HasPrefix(s.GrantsFile, ".") {
-		return nil, issue("names a file beside the shed, by its name alone")
-	}
-	b, err := read(s.GrantsFile)
-	if err != nil {
-		return nil, issue("%s", err)
-	}
-	var gf grantsFile
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&gf); err != nil {
-		return nil, issue("%s: %s", s.GrantsFile, err)
-	}
-	if gf.Version != 1 {
-		return nil, issue("%s: version must be 1", s.GrantsFile)
-	}
-	s.Grants = gf.Grants
-	return b, nil
-}
-
-// WithGrants is the same shed beside another version of its grants file.
-func (s *Shed) WithGrants(file []byte) (*Shed, error) {
-	return parse(s.file, func(name string) ([]byte, error) {
-		if name == s.GrantsFile {
-			return file, nil
-		}
-		return s.pins, nil
-	})
-}
-
-// applyGrants makes the given grants packs. A person's joins the pack they
-// already have, where the shed writes them one.
-func (s *Shed) applyGrants() Invalid {
-	var out Invalid
-	seen := map[string]bool{}
-	for kind, list := range map[string][]Grant{"given": s.Grants.Given, "taken": s.Grants.Taken} {
-		for i, g := range list {
-			p := fmt.Sprintf("grants.%s[%d]", kind, i)
-			if (g.Person == "") == (g.Group == "") {
-				out = append(out, Issue{Path: p, Message: "names one person or one group"})
-			}
-			if g.Person != "" && (!strings.Contains(g.Person, "@") || strings.HasPrefix(g.Person, "*")) {
-				out = append(out, Issue{Path: p + ".person", Message: "is one person's email address"})
-			}
-			if g.Group != "" && (!guid.MatchString(g.Group) || g.Name == "") {
-				out = append(out, Issue{Path: p + ".group", Message: "is a group id, with the group's name beside it"})
-			}
-			if seen[kind+g.key()] {
-				out = append(out, Issue{Path: p, Message: "is listed twice"})
-			}
-			seen[kind+g.key()] = true
-		}
-	}
-	if len(out) > 0 {
-		return out
-	}
-	for _, g := range s.Grants.Given {
-		// A tool the shed no longer admits is nobody's: taking one out
-		// never waits on what was given.
-		g.Tools = slices.DeleteFunc(slices.Clone(g.Tools), func(ref string) bool { _, err := s.Tool(ref); return err != nil })
-		if g.empty() {
-			continue
-		}
+	b, _ := json.Marshal(g)
+	sum := sha256.Sum256(append([]byte(s.fileDigest+"\x00grants\x00"), b...))
+	out.Digest = "sha256:" + hex.EncodeToString(sum[:])
+	for _, g := range g.Given {
+		name, ring := g.Person, Ring{Name: "person", People: []string{g.Person}}
 		if g.Group != "" {
-			targets := []string{Session}
-			if len(g.Tools) > 0 {
-				targets = []string{Laptop, Session}
-			}
-			name := "Given to " + g.Name
-			if slices.ContainsFunc(s.Packs, func(pk Pack) bool { return pk.Name == name }) {
-				name += " " + g.Group[:8]
-			}
-			s.Packs = append(s.Packs, Pack{Name: name, Targets: targets, Tools: g.Tools, Shelf: g.Shelf, Rings: []Ring{{Name: "group", Groups: []string{g.Group}}}, Given: true})
-			continue
+			name, ring = "Given to "+cmp.Or(g.Name, g.Group), Ring{Name: "group", Groups: []string{g.Group}}
 		}
-		i := slices.IndexFunc(s.Packs, func(pk Pack) bool { return strings.EqualFold(pk.Person, g.Person) })
-		if i < 0 {
-			s.Packs = append(s.Packs, Pack{Name: g.Person, Person: g.Person, Targets: []string{Session}, Tools: g.Tools, Shelf: g.Shelf, Rings: []Ring{{Name: "person", People: []string{g.Person}}}, Given: true})
-			continue
-		}
-		pk := &s.Packs[i]
-		if !slices.Contains(pk.Targets, Session) {
-			pk.Targets = append(slices.Clone(pk.Targets), Session)
-		}
+		var loads, programs []string
 		for _, ref := range g.Tools {
-			if !s.has(pk.Tools, ref) {
-				pk.Tools = append(slices.Clone(pk.Tools), ref)
+			t, err := s.Tool(ref)
+			switch {
+			case err != nil:
+			case t.harnessed():
+				loads = append(loads, ref)
+			default:
+				programs = append(programs, ref)
 			}
 		}
-		for _, st := range g.Shelf {
-			if !slices.ContainsFunc(pk.Shelf, func(x ShelfTool) bool { return x.Tool == st.Tool }) {
-				pk.Shelf = append(slices.Clone(pk.Shelf), st)
-			}
+		if len(loads) > 0 || len(g.Shelf) > 0 {
+			out.Packs = append(out.Packs, Pack{Name: out.free(name), Person: g.Person, Targets: []string{Laptop, Session}, Tools: loads, Shelf: g.Shelf, Rings: []Ring{ring}, Given: true})
+		}
+		if len(programs) > 0 {
+			out.Packs = append(out.Packs, Pack{Name: out.free(name + ", programs"), Person: g.Person, Targets: []string{Laptop}, Tools: programs, Rings: []Ring{ring}, Given: true})
 		}
 	}
-	return nil
+	return &out
+}
+
+// free is name, or name with a number after it where a pack has it.
+func (s *Shed) free(name string) string {
+	for try, n := name, 2; ; n++ {
+		if _, taken := s.Pack(try); !taken {
+			return try
+		}
+		try = fmt.Sprintf("%s %d", name, n)
+	}
 }
 
 // has says whether refs name the tool ref names.
@@ -167,20 +101,38 @@ func (s *Shed) same(a, b string) bool {
 }
 
 // TakenFrom is what was taken from person, by tool id and shelf name, a
-// group's they are in counted. member is as For takes it.
+// group's they are in counted unless the tool was given back to them by
+// name. member is as For takes it.
 func (s *Shed) TakenFrom(person string, member map[string]bool) (tools, shelf map[string]bool) {
 	tools, shelf = map[string]bool{}, map[string]bool{}
-	for _, g := range s.Grants.Taken {
-		if !strings.EqualFold(g.Person, person) && (g.Group == "" || !member[strings.ToLower(g.Group)]) {
-			continue
-		}
-		for _, ref := range g.Tools {
-			if t, err := s.Tool(ref); err == nil {
-				tools[t.ID()] = true
+	for _, own := range []bool{false, true} {
+		for _, list := range []struct {
+			grants []Grant
+			taken  bool
+		}{{s.Grants.Given, false}, {s.Grants.Taken, true}} {
+			if !own && !list.taken {
+				continue
+			}
+			for _, g := range list.grants {
+				if own != strings.EqualFold(g.Person, person) || (!own && !member[strings.ToLower(g.Group)]) {
+					continue
+				}
+				for _, ref := range g.Tools {
+					if t, err := s.Tool(ref); err == nil {
+						tools[t.ID()] = list.taken
+					}
+				}
+				for _, st := range g.Shelf {
+					shelf[st.Tool] = list.taken
+				}
 			}
 		}
-		for _, st := range g.Shelf {
-			shelf[st.Tool] = true
+	}
+	for _, m := range []map[string]bool{tools, shelf} {
+		for k, taken := range m {
+			if !taken {
+				delete(m, k)
+			}
 		}
 	}
 	return tools, shelf
@@ -232,59 +184,78 @@ func (s *Shed) Apply(changes []Change, member func(person string) (map[string]bo
 			if err != nil {
 				return Grants{}, Refused("the shed " + strings.TrimPrefix(err.Error(), "names ") + ", so it cannot be given")
 			}
-			ref := t.ID()
-			if c.Give && c.Person != "" && !t.harnessed() {
-				return Grants{}, Refused(t.Name + " is a program on a computer, and those go to a directory group, not to one person")
+			if t.Kind == App || t.Kind == Image {
+				return Grants{}, Refused(t.Name + " is installed with its whole pack, never given or taken by itself")
 			}
-			if c.Give {
-				g.Taken = s.drop(g.Taken, who, ref, "")
-				if !s.standing(c.Person, in, ref, "") {
-					g.Given = add(g.Given, who, ref, nil)
-				}
-			} else {
-				g.Given = s.drop(g.Given, who, ref, "")
-				if s.standing(c.Person, in, ref, "") {
-					g.Taken = add(g.Taken, who, ref, nil)
-				}
-			}
+			g = s.press(g, who, in, c.Give, t.ID(), nil, t.reaches())
 		}
 		if c.Shelf != "" {
 			level := s.level(c.Shelf)
 			if level == "" {
-				return Grants{}, Refused("no pack holds the shelf tool " + c.Shelf + ", so its level is not known")
+				return Grants{}, Refused("the shed does not name the shelf tool " + c.Shelf + ", so its level is not known")
 			}
-			if c.Give {
-				g.Taken = s.drop(g.Taken, who, "", c.Shelf)
-				if !s.standing(c.Person, in, "", c.Shelf) {
-					g.Given = add(g.Given, who, "", &ShelfTool{Tool: c.Shelf, Level: level})
-				}
-			} else {
-				g.Given = s.drop(g.Given, who, "", c.Shelf)
-				if s.standing(c.Person, in, "", c.Shelf) {
-					g.Taken = add(g.Taken, who, "", &ShelfTool{Tool: c.Shelf, Level: level})
-				}
-			}
+			g = s.press(g, who, in, c.Give, "", &ShelfTool{Tool: c.Shelf, Level: level}, []string{Session})
 		}
 	}
 	return g, nil
 }
 
-// standing says whether a reviewed pack hands a session the tool, for a
-// person in the groups in, or for the one group in holds.
-func (s *Shed) standing(person string, in map[string]bool, ref, shelf string) bool {
-	for _, pk := range s.reviewed {
-		if !slices.Contains(pk.Targets, Session) {
-			continue
-		}
-		holds := ref != "" && s.has(pk.Tools, ref) || shelf != "" && slices.ContainsFunc(pk.Shelf, func(x ShelfTool) bool { return x.Tool == shelf })
-		if holds && slices.ContainsFunc(pk.Rings, func(r Ring) bool { return r.includes(person, in) }) {
-			return true
+// reaches is where a tool given by itself is held: a harness's tool on a
+// laptop and in a session, a program on a laptop alone.
+func (t Tool) reaches() []string {
+	if t.harnessed() {
+		return []string{Laptop, Session}
+	}
+	return []string{Laptop}
+}
+
+// press is g after one tool is given to who, or taken.
+func (s *Shed) press(g Grants, who Grant, in map[string]bool, give bool, ref string, st *ShelfTool, targets []string) Grants {
+	shelf := ""
+	if st != nil {
+		shelf = st.Tool
+	}
+	other, same := &g.Given, &g.Taken
+	if give {
+		other, same = same, other
+	}
+	*other = s.drop(*other, who, ref, shelf)
+	held := 0
+	for _, t := range targets {
+		if s.standing(g, t, who.Person, in, ref, shelf) {
+			held++
 		}
 	}
-	return false
+	if give && held < len(targets) || !give && held > 0 {
+		*same = add(*same, who, ref, st)
+	}
+	return g
+}
+
+// standing says whether target's packs hand the tool to a person in the
+// groups in, or to the one group in holds, a pack given to their group
+// among them, and no group of theirs lost it. Their own grant is not
+// counted.
+func (s *Shed) standing(g Grants, target, person string, in map[string]bool, ref, shelf string) bool {
+	now := s.With(g)
+	if tools, shelves := now.TakenFrom("", in); ref != "" && tools[ref] || shelf != "" && shelves[shelf] {
+		return false
+	}
+	return slices.ContainsFunc(now.Packs, func(pk Pack) bool {
+		if !slices.Contains(pk.Targets, target) || pk.Given && pk.Person != "" {
+			return false
+		}
+		holds := ref != "" && s.has(pk.Tools, ref) || shelf != "" && slices.ContainsFunc(pk.Shelf, func(x ShelfTool) bool { return x.Tool == shelf })
+		return holds && slices.ContainsFunc(pk.Rings, func(r Ring) bool { return r.includes(person, in) })
+	})
 }
 
 func (s *Shed) level(shelf string) string {
+	for _, r := range s.Shelf {
+		if r.Tool == shelf && r.Level != "" {
+			return r.Level
+		}
+	}
 	for _, pk := range s.Packs {
 		for _, st := range pk.Shelf {
 			if st.Tool == shelf {
@@ -340,18 +311,4 @@ func add(list []Grant, who Grant, ref string, st *ShelfTool) []Grant {
 	}
 	out[i] = g
 	return out
-}
-
-const grantsNote = "# Tools given or taken one at a time. Toolshed writes this file; change the packs in the shed by hand.\n"
-
-// Encode is the grants file that holds g.
-func (g Grants) Encode() ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteString(grantsNote)
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if err := enc.Encode(grantsFile{Version: 1, Grants: g}); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
 }
