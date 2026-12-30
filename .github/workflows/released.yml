@@ -32,3 +32,4 @@ jobs:
       artifacts: |
         ghcr.io/orchard-suite/toolshed:{version}
         ghcr.io/orchard-suite/toolshed:plugin-{version}
+        ghcr.io/orchard-suite/toolshed:cli-{version}

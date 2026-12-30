@@ -85,7 +85,9 @@ proof and builds at once through the pipeline kit, and runs `make check`
 again as a witness in a run of its own. A release versions every `feat`
 and `fix` since each package's last tag, builds
 `ghcr.io/orchard-suite/toolshed:<version>` for `linux/amd64` and the
-plugin beside it, both signed, then moves the branch `released`. The
+plugin and the binary (`cli-<version>`, for a Mac and for Linux, which an
+estate's shed check runs) beside it, all signed, then moves the branch
+`released`. The
 reader tags `reader/v<version>` and builds nothing. Never edit `VERSION`,
 the manifest, the chart's versions, the plugin's version, or
 `CHANGELOG.md` by hand.
