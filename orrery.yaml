@@ -54,6 +54,13 @@ features:
   surfaces:
     api: ["GET /v1/installs"]
     tools: [toolshed_installs]
+- id: give-take
+  title: Give a tool, or take it
+  domain: shed
+  status: released
+  since: 0.0.22
+  surfaces:
+    api: ["POST /v1/holdings", "POST /v1/changes"]
 - id: shed
   title: The shed in effect
   domain: shed

@@ -64,9 +64,14 @@ type Shed struct {
 	// Installers holds what a renderer needs to hand a pack to one of
 	// the estate's installers.
 	Installers Installers `yaml:"installers,omitempty" json:"installers"`
+	// Grants are the tools given or taken one at a time. The given ones
+	// are among Packs too, once the file is read.
+	Grants Grants `yaml:"grants,omitempty" json:"grants"`
 	// Digest is sha256:<hex> of the file's bytes, so a reader can tell
 	// which shed a comparison used.
 	Digest string `yaml:"-" json:"digest"`
+	// reviewed are the packs people wrote, before the grants joined them.
+	reviewed []Pack
 }
 
 // Marketplace is a marketplace plugins may come from.
@@ -154,6 +159,8 @@ type Pack struct {
 	// Person makes this the one pack of a person's own tools (ORC-0080):
 	// its one ring names that person alone.
 	Person string `yaml:"person,omitempty" json:"person,omitempty"`
+	// Given marks a pack made of grants alone, not one people wrote.
+	Given bool `yaml:"-" json:"given,omitempty"`
 }
 
 // ShelfTool is a tool on the runtime's shelf, by its name there, and the
@@ -200,6 +207,12 @@ func Empty() *Shed {
 // reads one that does.
 func Parse(b []byte) (*Shed, error) { return parse(b, nil) }
 
+// ParseWith reads and checks a shed file that is not on disk. read
+// answers a file beside it by its name.
+func ParseWith(b []byte, read func(name string) ([]byte, error)) (*Shed, error) {
+	return parse(b, read)
+}
+
 // parse reads and checks a shed file, and the pins file it names through
 // read.
 func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
@@ -229,7 +242,9 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	if s.Packs == nil {
 		s.Packs = []Pack{}
 	}
-	issues := s.check()
+	s.reviewed = slices.Clone(s.Packs)
+	issues := s.applyGrants()
+	issues = append(issues, s.check()...)
 	issues = append(issues, s.checkInstallers()...)
 	if len(issues) > 0 {
 		return nil, issues
@@ -392,9 +407,15 @@ func (s *Shed) Tool(ref string) (Tool, error) {
 	return Tool{}, errors.New("names " + ref + ", which two kinds share: write it as kind/name")
 }
 
-// Groups is every group id the rings of target's packs name, once each.
+// Groups is every group id the rings of target's packs and what was taken
+// name, once each.
 func (s *Shed) Groups(target string) []string {
 	var out []string
+	for _, g := range s.Grants.Taken {
+		if g := strings.ToLower(g.Group); target != Laptop && g != "" && !slices.Contains(out, g) {
+			out = append(out, g)
+		}
+	}
 	for _, pk := range s.Packs {
 		if !slices.Contains(pk.Targets, target) {
 			continue
@@ -524,15 +545,23 @@ type Holding struct {
 // as For takes it.
 func (s *Shed) Holds(target, person string, member map[string]bool) []Holding {
 	out := []Holding{}
+	var took, tookShelf map[string]bool
+	if target != Laptop {
+		took, tookShelf = s.TakenFrom(person, member)
+	}
 	for _, a := range s.For(target, person, member) {
 		pk, _ := s.Pack(a.Pack)
 		h := Holding{Assigned: a, Person: pk.Person, Tools: []Tool{}, Shelf: []ShelfTool{}}
 		for _, ref := range pk.Tools {
-			if t, err := s.Tool(ref); err == nil {
+			if t, err := s.Tool(ref); err == nil && !took[t.ID()] {
 				h.Tools = append(h.Tools, t)
 			}
 		}
-		h.Shelf = append(h.Shelf, pk.Shelf...)
+		for _, st := range pk.Shelf {
+			if !tookShelf[st.Tool] {
+				h.Shelf = append(h.Shelf, st)
+			}
+		}
 		out = append(out, h)
 	}
 	return out

@@ -27,6 +27,17 @@ tokensSecret: ""
 # shed, where every tool on a machine is unapproved.
 shedConfigMap: ""
 
+# The repository the shed is reviewed in, so an admin token may give and
+# take tools: github:<owner>/<repo> or gitlab:<host>/<path>. Empty only
+# reads. secret names a Secret with TOOLSHED_REPO_TOKEN, or with a GitHub
+# App's TOOLSHED_REPO_APP_ID, TOOLSHED_REPO_APP_INSTALLATION, and
+# TOOLSHED_REPO_APP_KEY.
+repo:
+  address: ""
+  branch: main
+  path: ""
+  secret: ""
+
 device:
   # A ConfigMap with the key ca.pem: the estate's device authority.
   # Empty turns the device door off, and no machine can report.

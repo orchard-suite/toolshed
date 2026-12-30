@@ -22,6 +22,7 @@ import (
 	"github.com/orchard-suite/toolshed/internal/machines"
 	"github.com/orchard-suite/toolshed/internal/obs"
 	"github.com/orchard-suite/toolshed/internal/ports/entra"
+	"github.com/orchard-suite/toolshed/internal/ports/forge"
 	"github.com/orchard-suite/toolshed/internal/ports/shedfile"
 	"github.com/orchard-suite/toolshed/internal/tender"
 )
@@ -78,6 +79,15 @@ func New(s Settings, version string, log *slog.Logger, store *machines.Store) (*
 			return nil, fmt.Errorf("TOOLSHED_DIRECTORY=entra: %w", err)
 		}
 		a.Machines.Members = entra.Directory{Token: azure.Tokens(id, entra.Audience)}.Members
+	}
+	if s.Repo != "" {
+		repo, err := forge.Open(forge.Settings{Repo: s.Repo, Branch: s.RepoBranch, Token: s.RepoToken, App: s.RepoApp, Installation: s.RepoAppInstallation, Key: s.RepoAppKey})
+		if err != nil {
+			return nil, fmt.Errorf("TOOLSHED_REPO: %w", err)
+		}
+		a.Machines.Repo, a.Machines.RepoPath = repo, s.RepoPath
+	} else {
+		log.Info("changes.off", "component", "machines", "reason", "TOOLSHED_REPO is not set, so tools cannot be given or taken here")
 	}
 	tokens, err := gate.Parse(s.Tokens)
 	if err != nil {

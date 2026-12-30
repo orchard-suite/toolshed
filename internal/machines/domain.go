@@ -26,6 +26,10 @@ type Machines struct {
 	// Members answers which of groups person is in, from the estate's
 	// directory. Nil when the estate gave Toolshed none to read.
 	Members Members
+	// Repo is where the shed file is kept and RepoPath its path there.
+	// Nil when the estate gave none: nothing can then be given or taken.
+	Repo     Repo
+	RepoPath string
 }
 
 // Members answers which of groups, by id, person is a member of,

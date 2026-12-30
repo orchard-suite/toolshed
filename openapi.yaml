@@ -95,6 +95,34 @@ paths:
                     description: The error body
             summary: A device posts its agent-tooling report, which replaces its last
             x-required-role: device
+    /v1/changes:
+        post:
+            operationId: postV1Changes
+            responses:
+                "200":
+                    description: Whether the shed changed, the commit's page, and what stays on a computer
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: Give tools to people and groups, or take them. The body is changes, each a person or a group, a tool or a shelf tool, and give, and why
+            x-required-role: admin
+    /v1/holdings:
+        post:
+            operationId: postV1Holdings
+            responses:
+                "200":
+                    description: Each person's packs, by name, and what was taken from them
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: What each of many people holds on a laptop and in a session, and the packs that name each group. The body is people, email addresses, and groups, directory ids
+            x-required-role: viewer
     /v1/installs:
         get:
             operationId: getV1Installs
