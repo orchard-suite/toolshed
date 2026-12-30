@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.23](https://github.com/orchard-suite/toolshed/compare/v0.0.22...v0.0.23) (2026-12-30)
+
+### Bug Fixes
+
+* **toolshed:** sign in with only what the app holds ([5539d42](https://github.com/orchard-suite/toolshed/commit/5539d4205972f12c2ca62eb20ed4b88b93831580))
+
 ## [0.0.22](https://github.com/orchard-suite/toolshed/compare/v0.0.21...v0.0.22) (2026-12-30)
 
 ### Features
