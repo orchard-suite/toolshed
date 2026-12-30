@@ -26,8 +26,9 @@ const usage = `toolshed <command>
 
   serve                     run the hub: the machine door on :8081
   migrate                   bring the database up to date, then exit
-  token <name> <role>       make a service token (role viewer or admin) and
-                            the TOOLSHED_TOKENS line that admits it
+  token <name> <role>       make a service token (role viewer, admin,
+                            or decider) and the TOOLSHED_TOKENS line that
+                            admits it
   shed check <file>         check a shed file, naming every issue
   shed verify <file>        check the signature of every admitted release
                             whose tool names its signer; needs cosign

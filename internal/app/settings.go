@@ -22,22 +22,19 @@ type Settings struct {
 	// entra, as the pod's workload identity.
 	Directory string
 	ShedFile  string
-	// Repo is the repository the shed file is reviewed in, RepoBranch and
-	// RepoPath where it is there, and the rest how Toolshed signs in to
-	// give and take tools in it. Empty is a Toolshed that only reads.
-	Repo                string
-	RepoBranch          string
-	RepoPath            string
-	RepoToken           string
-	RepoApp             string
-	RepoAppInstallation string
-	RepoAppKey          string
-	Tokens              string
-	DeviceCAFile        string
-	DeviceIDFrom        string
-	DevicePerson        string
-	ReportEvery         time.Duration
-	Addr                string
+	// Ask is where a change that needs a second yes is asked for: an
+	// Orrery's machine port, the origin people open it at, the action to
+	// run, and the token to ask with. Empty refuses such a change.
+	Ask          string
+	AskWeb       string
+	AskAction    string
+	AskToken     string
+	Tokens       string
+	DeviceCAFile string
+	DeviceIDFrom string
+	DevicePerson string
+	ReportEvery  time.Duration
+	Addr         string
 }
 
 // Load reads the settings from getenv, naming every bad one at once. A
@@ -56,25 +53,22 @@ func Load(getenv func(string) string) (Settings, error) {
 		return getenv(name)
 	}
 	s := Settings{
-		PublicURL:           strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
-		LogLevel:            getenv("LOG_LEVEL"),
-		DatabaseURL:         secret("DATABASE_URL"),
-		DatabaseAuth:        getenv("DATABASE_AUTH"),
-		Directory:           getenv("TOOLSHED_DIRECTORY"),
-		ShedFile:            getenv("TOOLSHED_SHED_FILE"),
-		Repo:                getenv("TOOLSHED_REPO"),
-		RepoBranch:          getenv("TOOLSHED_REPO_BRANCH"),
-		RepoPath:            getenv("TOOLSHED_REPO_PATH"),
-		RepoToken:           secret("TOOLSHED_REPO_TOKEN"),
-		RepoApp:             getenv("TOOLSHED_REPO_APP_ID"),
-		RepoAppInstallation: getenv("TOOLSHED_REPO_APP_INSTALLATION"),
-		RepoAppKey:          secret("TOOLSHED_REPO_APP_KEY"),
-		Tokens:              secret("TOOLSHED_TOKENS"),
-		DeviceCAFile:        getenv("DEVICE_CA_FILE"),
-		DeviceIDFrom:        getenv("DEVICE_ID_FROM"),
-		DevicePerson:        getenv("DEVICE_PERSON_FROM"),
-		ReportEvery:         time.Hour,
-		Addr:                getenv("TOOLSHED_ADDR"),
+		PublicURL:    strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
+		LogLevel:     getenv("LOG_LEVEL"),
+		DatabaseURL:  secret("DATABASE_URL"),
+		DatabaseAuth: getenv("DATABASE_AUTH"),
+		Directory:    getenv("TOOLSHED_DIRECTORY"),
+		ShedFile:     getenv("TOOLSHED_SHED_FILE"),
+		Ask:          strings.TrimSuffix(getenv("TOOLSHED_ASK_URL"), "/"),
+		AskWeb:       strings.TrimSuffix(getenv("TOOLSHED_ASK_WEB"), "/"),
+		AskAction:    getenv("TOOLSHED_ASK_ACTION"),
+		AskToken:     secret("TOOLSHED_ASK_TOKEN"),
+		Tokens:       secret("TOOLSHED_TOKENS"),
+		DeviceCAFile: getenv("DEVICE_CA_FILE"),
+		DeviceIDFrom: getenv("DEVICE_ID_FROM"),
+		DevicePerson: getenv("DEVICE_PERSON_FROM"),
+		ReportEvery:  time.Hour,
+		Addr:         getenv("TOOLSHED_ADDR"),
 	}
 	if s.Addr == "" {
 		s.Addr = ":8081"
@@ -92,8 +86,8 @@ func Load(getenv func(string) string) (Settings, error) {
 	default:
 		errs = append(errs, fmt.Errorf("TOOLSHED_DIRECTORY %q: want entra, or leave it unset", s.Directory))
 	}
-	if s.Repo != "" && s.RepoPath == "" {
-		errs = append(errs, errors.New("TOOLSHED_REPO_PATH: required beside TOOLSHED_REPO, the grants file's path in it"))
+	if s.Ask != "" && (s.AskWeb == "" || s.AskAction == "" || s.AskToken == "") {
+		errs = append(errs, errors.New("TOOLSHED_ASK_URL: TOOLSHED_ASK_WEB, TOOLSHED_ASK_ACTION, and TOOLSHED_ASK_TOKEN are required beside it"))
 	}
 	if s.PublicURL != "" {
 		if u, err := url.Parse(s.PublicURL); err != nil || u.Scheme == "" || u.Host == "" || (u.Path != "" && u.Path != "/") {

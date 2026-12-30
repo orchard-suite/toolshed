@@ -1,132 +1,248 @@
-package machines
+package machines_test
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
 	"slices"
-	"strings"
 	"testing"
 
-	"github.com/orchard-suite/toolshed/internal/ports/forge"
+	"github.com/orchard-suite/toolshed/internal/machines"
+	"github.com/orchard-suite/toolshed/internal/machines/pgtest"
 	"github.com/orchard-suite/toolshed/internal/ports/shedfile"
 	"github.com/orchard-suite/toolshed/internal/shed"
 )
 
-const pinnedShed = `# reviewed
-version: 1
-pins: pins.yaml
-grants: grants.yaml
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+const (
+	builders = "6f1d2c3b-0000-4000-8000-000000000002"
+	estate   = `version: 1
 marketplaces:
   - {name: shop, source: "github:acme/plugins"}
 tools:
-  - {name: orders, kind: plugin, marketplace: shop, source: github.com/acme/orders}
+  - {name: orders, kind: plugin, marketplace: shop, source: github.com/acme/orders, version: 1.2.0}
+  - {name: notes, kind: plugin, marketplace: shop, source: github.com/acme/notes, version: 1.0.0, for: [everyone]}
 packs:
-  - name: everyone
+  - name: builders
     targets: [session, laptop]
     tools: [orders]
     shelf: [{tool: hunting, level: read}]
     rings:
       - {name: builders, groups: [6f1d2c3b-0000-4000-8000-000000000002]}
 `
+)
 
-// hub serves one GitHub repository's two files, and lets somebody else
-// write first when moved is set.
-func hub(t *testing.T, moved bool) (*forge.Repo, map[string]string) {
-	files := map[string]string{"etc/grants.yaml": "version: 1\n"}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := strings.TrimPrefix(r.URL.Path, "/repos/acme/estate/contents/")
-		sha := func() string {
-			return base64.StdEncoding.EncodeToString([]byte(files[p]))[:12] + string(rune('a'+len(files[p])%26))
-		}
-		if r.Method == http.MethodGet {
-			_ = json.NewEncoder(w).Encode(map[string]string{"content": base64.StdEncoding.EncodeToString([]byte(files[p])), "sha": sha()})
-			return
-		}
-		if moved {
-			moved = false
-			files[p] = "version: 1\ngiven: [{person: cy@example.com, tools: [plugin/orders]}]\n"
-		}
-		var put struct{ Content, SHA string }
-		_ = json.NewDecoder(r.Body).Decode(&put)
-		if put.SHA != sha() {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		b, _ := base64.StdEncoding.DecodeString(put.Content)
-		files[p] = string(b)
-		_ = json.NewEncoder(w).Encode(map[string]any{"commit": map[string]string{"html_url": "https://forge.example.com/c/1"}})
-	}))
-	t.Cleanup(srv.Close)
-	repo, err := forge.Open(forge.Settings{Repo: "github:acme/estate", Token: "t", API: srv.URL})
+// approvals keeps what was asked, and answers as told.
+type approvals struct {
+	asked     []machines.Ask
+	withdrawn []string
+	fails     error
+	ended     machines.AskState
+}
+
+func (a *approvals) Ask(_ context.Context, ask machines.Ask, _ string, _ []string) (string, string, error) {
+	a.asked = append(a.asked, ask)
+	return "run-" + ask.ID, "https://approvals.example.com/" + ask.ID, a.fails
+}
+func (a *approvals) Ended(context.Context, machines.Ask) (machines.AskState, string, error) {
+	return a.ended, "not now", nil
+}
+func (a *approvals) Withdraw(_ context.Context, ask machines.Ask) error {
+	a.withdrawn = append(a.withdrawn, ask.ID)
+	return nil
+}
+
+type hub struct {
+	*machines.Machines
+	asker *approvals
+	// in is the people who are builders.
+	in map[string]bool
+}
+
+func open(t *testing.T) *hub {
+	t.Helper()
+	s, err := shed.Parse([]byte(estate))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return repo, files
-}
-
-// A take lands on top of what somebody else wrote meanwhile, asks nothing
-// of the file when it already stands, and says what the laptop keeps.
-func TestAChangeNeverWritesOverAnothers(t *testing.T) {
-	repo, files := hub(t, true)
-	now := func() *shed.Shed {
-		s, err := shed.ParseWith([]byte(pinnedShed), func(name string) ([]byte, error) {
-			if name == "pins.yaml" {
-				return []byte("version: 1\npins: {plugin/orders: {version: 1.2.0}}\n"), nil
-			}
-			return []byte(files["etc/grants.yaml"]), nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
+	store := pgtest.Open(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	granted, err := machines.OpenGranted(context.Background(), shedfile.NewMemory(s), store, log)
+	if err != nil {
+		t.Fatal(err)
 	}
-	m := &Machines{Sheds: shedfile.NewMemory(now()), Repo: repo, RepoPath: "etc/grants.yaml", Members: func(_ context.Context, person string, groups []string) ([]string, error) {
-		if person == "ada@example.com" {
+	h := &hub{asker: &approvals{ended: machines.Waiting}, in: map[string]bool{"ada@example.com": true}}
+	h.Machines = &machines.Machines{Store: store, Sheds: granted, Log: log, Asker: h.asker, Members: func(_ context.Context, person string, groups []string) ([]string, error) {
+		if h.in[person] {
 			return groups, nil
 		}
 		return nil, nil
 	}}
-	take := []shed.Change{{Person: "ada@example.com", Tool: "plugin/orders", Shelf: "hunting"}}
-	done, err := m.Change(context.Background(), take, "")
-	if err != nil || !done.Changed || !slices.Equal(done.Laptop, []string{"orders"}) {
-		t.Fatalf("%+v %v", done, err)
-	}
-	if got := files["etc/grants.yaml"]; !strings.Contains(got, "cy@example.com") || !strings.Contains(got, "taken:") {
-		t.Errorf("wrote over the other change:\n%s", got)
-	}
-	if again, err := m.Change(context.Background(), take, ""); err != nil || again.Changed {
-		t.Errorf("the same change was written twice: %+v %v", again, err)
-	}
-	if _, err := m.Change(context.Background(), []shed.Change{{Person: "bob@example.com", Tool: "plugin/orders", Give: true}}, ""); err != nil {
-		t.Fatal(err)
-	}
-	m.Sheds = shedfile.NewMemory(now())
-	h, err := m.HoldingsFor(context.Background(), []string{"ada@example.com", "bob@example.com"}, []string{"6F1D2C3B-0000-4000-8000-000000000002"})
+	return h
+}
+
+func (h *hub) press(t *testing.T, c ...shed.Change) machines.Changed {
+	t.Helper()
+	done, err := h.Change(context.Background(), c, "lead@example.com", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ada, bob := h.People[0], h.People[1]
-	if len(ada.Session) != 1 || !slices.Equal(ada.Taken.Tools, []string{"plugin/orders"}) || !slices.Equal(ada.Taken.Shelf, []string{"hunting"}) {
+	return done
+}
+
+func (h *hub) holds(t *testing.T, person, target string) []string {
+	t.Helper()
+	p, err := h.PacksFor(context.Background(), person, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, pk := range p.Packs {
+		for _, tool := range pk.Tools {
+			out = append(out, tool.Name)
+		}
+	}
+	return out
+}
+
+// A press holds at once, everywhere, and says who made it.
+func TestAPressHoldsAtOnce(t *testing.T) {
+	h := open(t)
+	if done := h.press(t, shed.Change{Person: "Bob@example.com", Tool: "plugin/notes", Give: true}); !done.Changed || done.Asked != nil {
+		t.Fatalf("%+v", done)
+	}
+	for _, target := range []string{shed.Laptop, shed.Session} {
+		if got := h.holds(t, "bob@example.com", target); !slices.Equal(got, []string{"notes"}) {
+			t.Errorf("on a %s bob holds %v", target, got)
+		}
+	}
+	if again := h.press(t, shed.Change{Person: "bob@example.com", Tool: "plugin/notes", Give: true}); again.Changed {
+		t.Error("the same press was made twice")
+	}
+	h.press(t, shed.Change{Person: "ada@example.com", Tool: "plugin/orders"})
+	got, err := h.HoldingsFor(context.Background(), []string{"ada@example.com", "bob@example.com"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada, bob := got.People[0], got.People[1]
+	if !slices.Equal(ada.Taken.Tools, []string{"plugin/orders"}) || len(ada.Presses) != 1 || ada.Presses[0].Give || ada.Presses[0].By != "lead@example.com" {
 		t.Errorf("ada: %+v", ada)
 	}
-	if len(bob.Session) != 1 || bob.Session[0].Pack != "bob@example.com" || len(bob.Laptop) != 0 {
+	if len(bob.Presses) != 1 || !bob.Presses[0].Give {
 		t.Errorf("bob: %+v", bob)
 	}
-	if !slices.Equal(h.Groups[0].Packs, []string{"everyone"}) {
-		t.Errorf("group: %+v", h.Groups)
+}
+
+// What is not an administrator's to give alone changes nothing until its
+// yes, and that yes counts once.
+func TestAGiveThatNeedsASecondYesWaitsForIt(t *testing.T) {
+	h, ctx := open(t), context.Background()
+	give := shed.Change{Person: "bob@example.com", Tool: "plugin/orders", Give: true}
+	done := h.press(t, give, shed.Change{Person: "bob@example.com", Tool: "plugin/notes", Give: true})
+	if !done.Changed || done.Asked == nil || done.Asked.URL == "" || len(done.Asked.Reasons) != 1 {
+		t.Fatalf("%+v", done)
+	}
+	if got := h.holds(t, "bob@example.com", ""); !slices.Equal(got, []string{"notes"}) {
+		t.Fatalf("before the yes bob holds %v", got)
+	}
+	if again := h.press(t, give); again.Asked == nil || again.Asked.ID != done.Asked.ID || len(h.asker.asked) != 1 {
+		t.Errorf("the same change was asked for twice: %+v", again)
+	}
+	for range 2 {
+		if _, err := h.Accept(ctx, done.Asked.ID, "owner@example.com"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := h.holds(t, "bob@example.com", ""); !slices.Equal(got, []string{"notes", "orders"}) {
+		t.Errorf("after the yes bob holds %v", got)
+	}
+	h.press(t, shed.Change{Person: "bob@example.com", Tool: "plugin/orders"})
+	if _, err := h.Accept(ctx, done.Asked.ID, "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.holds(t, "bob@example.com", ""); !slices.Equal(got, []string{"notes"}) {
+		t.Errorf("an old yes gave it back: %v", got)
+	}
+}
+
+// A change taken back, declined, or never asked for can no longer be made.
+func TestAnAskThatEndedGivesNothing(t *testing.T) {
+	give := shed.Change{Person: "bob@example.com", Tool: "plugin/orders", Give: true}
+	for name, end := range map[string]func(*testing.T, *hub){
+		"taken back": func(t *testing.T, h *hub) {
+			h.press(t, shed.Change{Person: "bob@example.com", Tool: "plugin/orders"})
+			if len(h.asker.withdrawn) != 1 {
+				t.Error("its run was left waiting")
+			}
+		},
+		"declined": func(t *testing.T, h *hub) {
+			h.asker.ended = machines.Declined
+			if err := h.ReadAsks(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		h := open(t)
+		id := h.press(t, give).Asked.ID
+		end(t, h)
+		if _, err := h.Accept(context.Background(), id, "owner@example.com"); !errors.Is(err, machines.ErrOver) {
+			t.Errorf("%s: accepted: %v", name, err)
+		}
+		if got := h.holds(t, "bob@example.com", ""); len(got) != 0 {
+			t.Errorf("%s: bob holds %v", name, got)
+		}
+	}
+	h := open(t)
+	h.asker.fails = errors.New("closed")
+	if a := h.press(t, give).Asked; a.State != machines.Failed || a.Note != "closed" {
+		t.Errorf("%+v", a)
+	}
+	h.Asker = nil
+	if _, err := h.Change(context.Background(), []shed.Change{give, {Person: "bob@example.com", Tool: "plugin/notes", Give: true}}, "lead@example.com", ""); err == nil {
+		t.Error("made with nowhere to ask")
+	}
+	if got := h.holds(t, "bob@example.com", ""); len(got) != 0 {
+		t.Errorf("half of a refused change was made: %v", got)
+	}
+}
+
+// A person who changes department is told of once, with what moved.
+func TestAChangeOfGroupIsWrittenDownOnce(t *testing.T) {
+	h, ctx := open(t), context.Background()
+	if err := h.Store.Know(ctx, []string{"ada@example.com", "bob@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() []machines.Move {
+		if err := h.ReadMoves(ctx); err != nil {
+			t.Fatal(err)
+		}
+		m, err := h.Store.Moves(ctx, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := read(); len(m) != 0 {
+		t.Fatalf("the first read counted as a move: %+v", m)
+	}
+	h.in = map[string]bool{"bob@example.com": true}
+	read()
+	m := read()
+	if len(m) != 2 || !slices.Equal(m[0].Lost, []string{"hunting", "plugin/orders"}) || !slices.Equal(m[1].Gained, []string{"hunting", "plugin/orders"}) {
+		t.Errorf("%+v", m)
 	}
 }
 
 // A directory that fails for one person says so on their row, never that
 // they hold nothing.
 func TestAPersonWhoseGroupsCannotBeReadIsNotShownEmpty(t *testing.T) {
-	s, _ := shed.Parse([]byte(groupShed))
-	m := &Machines{Sheds: shedfile.NewMemory(s), Members: func(context.Context, string, []string) ([]string, error) { return nil, context.DeadlineExceeded }}
-	h, err := m.HoldingsFor(context.Background(), []string{"ada@example.com"}, nil)
-	if err != nil || h.People[0].Error == "" {
-		t.Errorf("%+v %v", h, err)
+	h := open(t)
+	h.Members = func(context.Context, string, []string) ([]string, error) { return nil, context.DeadlineExceeded }
+	got, err := h.HoldingsFor(context.Background(), []string{"ada@example.com"}, nil)
+	if err != nil || got.People[0].Error == "" {
+		t.Errorf("%+v %v", got, err)
 	}
 }

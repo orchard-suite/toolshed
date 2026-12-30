@@ -63,14 +63,14 @@ func (r *rings) member(ctx context.Context, person string) (map[string]bool, err
 	return got.member, got.err
 }
 
-// packs is each pack person holds on the rings' target, and the ring
-// that names them.
-func (r *rings) packs(ctx context.Context, person string) ([]shed.Assigned, error) {
+// packs is each pack person holds on the rings' target, and what it hands
+// them.
+func (r *rings) packs(ctx context.Context, person string) ([]shed.Holding, error) {
 	member, err := r.member(ctx, person)
 	if err != nil {
 		return nil, err
 	}
-	return r.shed.For(r.target, person, member), nil
+	return r.shed.Holds(r.target, person, member), nil
 }
 
 // judge sets a machine against the packs its person holds. When those

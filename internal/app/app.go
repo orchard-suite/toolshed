@@ -22,7 +22,7 @@ import (
 	"github.com/orchard-suite/toolshed/internal/machines"
 	"github.com/orchard-suite/toolshed/internal/obs"
 	"github.com/orchard-suite/toolshed/internal/ports/entra"
-	"github.com/orchard-suite/toolshed/internal/ports/forge"
+	"github.com/orchard-suite/toolshed/internal/ports/orrery"
 	"github.com/orchard-suite/toolshed/internal/ports/shedfile"
 	"github.com/orchard-suite/toolshed/internal/tender"
 )
@@ -72,7 +72,13 @@ func New(s Settings, version string, log *slog.Logger, store *machines.Store) (*
 		f.Rejected = metrics.ShedRejected
 		sheds = f
 	}
-	a.Machines = &machines.Machines{Store: store, Sheds: sheds}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	granted, err := machines.OpenGranted(ctx, sheds, store, log)
+	if err != nil {
+		return nil, fmt.Errorf("read what was given and taken: %w", err)
+	}
+	a.Machines = &machines.Machines{Store: store, Sheds: granted, Log: log}
 	if s.Directory == "entra" {
 		id, err := azure.FromEnv()
 		if err != nil {
@@ -80,14 +86,10 @@ func New(s Settings, version string, log *slog.Logger, store *machines.Store) (*
 		}
 		a.Machines.Members = entra.Directory{Token: azure.Tokens(id, entra.Audience)}.Members
 	}
-	if s.Repo != "" {
-		repo, err := forge.Open(forge.Settings{Repo: s.Repo, Branch: s.RepoBranch, Token: s.RepoToken, App: s.RepoApp, Installation: s.RepoAppInstallation, Key: s.RepoAppKey})
-		if err != nil {
-			return nil, fmt.Errorf("TOOLSHED_REPO: %w", err)
-		}
-		a.Machines.Repo, a.Machines.RepoPath = repo, s.RepoPath
+	if s.Ask != "" {
+		a.Machines.Asker = orrery.Approvals{URL: s.Ask, Web: s.AskWeb, Action: s.AskAction, Token: s.AskToken}
 	} else {
-		log.Info("changes.off", "component", "machines", "reason", "TOOLSHED_REPO is not set, so tools cannot be given or taken here")
+		log.Info("asks.off", "component", "machines", "reason", "TOOLSHED_ASK_URL is not set, so a change that needs a second yes is refused")
 	}
 	tokens, err := gate.Parse(s.Tokens)
 	if err != nil {
@@ -186,6 +188,9 @@ func (a *App) readyz(w http.ResponseWriter, r *http.Request) {
 // 503, open requests finish, and it returns.
 func (a *App) Serve(ctx context.Context) error {
 	srv := &http.Server{Addr: a.Settings.Addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	watch, stop := context.WithCancel(ctx)
+	defer stop()
+	go a.Machines.Watch(watch)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.Log.Info("serve.started", "component", "app", "addr", a.Settings.Addr, "tender", a.Devices != nil)

@@ -37,6 +37,11 @@ machine really holds. Toolshed sets that against the estate's shed.
   read-only agent tools on `/mcp`: `toolshed_machines`,
   `toolshed_machine`, `toolshed_installs`, and `toolshed_shed`.
 
+- **Gives a tool, and takes it.** Letting a new tool in is a reviewed
+  change to the shed. Who has it is a record here: `POST /v1/changes`
+  gives a tool to one person or one directory group, or takes it, names
+  who pressed, and holds at once in every session they start and on every
+  computer Tender keeps. See "Give and take".
 - **Checks who signed what it admits.** `toolshed shed verify <file>`
   takes every tool that names its `signer` and checks that the admitted
   version is published at its `artifact` with that signature. It names each
@@ -217,36 +222,66 @@ one of everything.
   ignored. The shed's digest covers both files, and a change to either is
   read again.
 
-- **Grants** are tools given or taken one at a time. A shed names
-  `grants: grants.yaml`, a file beside it:
-
-  ```yaml
-  version: 1
-  given:
-    - {person: ada@example.com, shelf: [{tool: hunting, level: read}]}
-    - {group: 6f1d2c3b-0000-4000-8000-000000000002, name: Design, tools: [plugin/atlas]}
-  taken:
-    - {person: bob@example.com, tools: [plugin/orders]}
-  ```
-
-  Toolshed writes this file when `POST /v1/changes` asks, in the
-  repository the shed is reviewed in, and nobody else writes it. A
-  repository that checks every landing lets this one file through. What is given is a pack of that person's or that
-  group's alone. What is taken comes out of every pack their sessions
-  hold. A take first undoes a give, and a give undoes a take, so the file
-  holds only what differs from the packs. A laptop's installer hands out
-  whole packs by directory group: a group can be given a tool there, one
-  person cannot, and a take leaves the laptop's copy and says so.
+- **Who a tool is for.** A tool may say `for: [everyone]`, or a list of
+  directory group ids, and `ownKey: true` when it signs in with a key of
+  its own rather than as the person who runs it. A top-level `shelf` list
+  says the same of shelf tools, with the level each is given at
+  (`{tool: hunting, level: read, for: [everyone]}`). A tool that names
+  nobody is for the people its packs already name.
 
 `toolshed shed check <file>` names every issue in a shed file, and in the
 files it names, at once.
+
+## Give and take
+
+The shed says what may run. Toolshed's own database says who was given or
+lost a tool by itself, on top of the packs, and keeps every press ever
+made: who pressed, when, for whom, and why. A press is only ever added.
+A computer Tender does not keep yet keeps what its installer gave it, and
+the answer's `laptop` names the tools that are so.
+
+A press is enough when the tool is in the shed, has no key of its own,
+and is meant for that person or group. Any other give waits for a second
+yes. A take never waits, and it takes back a give that still does.
+
+A second yes is a run of an action in the estate's Orrery, asked for in
+the name of whoever pressed. Its inputs are `ask`, `what`, `changes`,
+`reason`, and `why`. On a yes the action calls Toolshed, which makes the
+change once; a no is read from the run within a minute.
+
+```yaml
+- id: give_tool
+  title: Give a tool
+  approval: true
+  form: false
+  inputs:
+    ask: { type: string, required: true }
+    what: { type: string, required: true, title: What it does }
+    changes: { type: string, format: textarea, title: Each change }
+    reason: { type: string, format: textarea, title: Why it needs a yes }
+    why: { type: string, format: textarea, title: Why it is asked }
+  backend:
+    type: webhook
+    url: https://toolshed.example.com/v1/asks/{{ inputs.ask }}/accept
+    secretRef: toolshed_decider     # a token of the decider role, which may do nothing else
+    finish: answer
+    body: { by: "" }
+```
+
+A tool that comes with a directory group follows the group by itself. Every
+five minutes Toolshed reads the groups of the people it knows, and
+`GET /v1/moves?after=<serial>` says whose changed and which tools that
+gave and took, so somebody is told.
+
+Back up the database: it is the only place this is kept. While it does not
+answer, Toolshed serves what it read last and refuses a press.
 
 ## Run it
 
 ```bash
 toolshed serve          # the machine door on :8081
 toolshed migrate        # bring the database up to date, then exit
-toolshed token <name> <viewer|admin>
+toolshed token <name> <viewer|admin|decider>
 toolshed shed check <file>
 toolshed shed verify <file>    # check the signature of each admitted release
 toolshed intune plan <file>    # what Intune would change; changes nothing
@@ -266,10 +301,8 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `TOOLSHED_DIRECTORY` | Where rings' groups are read for sessions, sandboxes, and the machines that report: `entra`, as the pod's workload identity, which holds Graph's `User.Read.All` and `GroupMember.Read.All`. Empty reads none. |
 | `PUBLIC_URL` | The hub's origin. The device door checks each post's audience against it. |
 | `TOOLSHED_SHED_FILE` | The shed file, and the pins file it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to any of them; a change that does not parse keeps the last good shed. |
-| `TOOLSHED_REPO` | The repository the shed is reviewed in: `github:<owner>/<repo>` or `gitlab:<host>/<path>`. With it, an admin token may give and take tools. Empty only reads. |
-| `TOOLSHED_REPO_BRANCH`, `TOOLSHED_REPO_PATH` | The branch, `main` when empty, and the grants file's path there. |
-| `TOOLSHED_REPO_TOKEN` | A token that may write that repository. Also `TOOLSHED_REPO_TOKEN_FILE`. |
-| `TOOLSHED_REPO_APP_ID`, `TOOLSHED_REPO_APP_INSTALLATION`, `TOOLSHED_REPO_APP_KEY` | A GitHub App in place of a token: its id, its installation, and its private key, which also takes `_FILE`. Grant it Single file, read and write, for the grants file, and it can write nothing else. |
+| `TOOLSHED_ASK_URL`, `TOOLSHED_ASK_WEB` | The Orrery a change that needs a second yes is asked for in: its machine port, and the origin people open it at. Empty refuses such a change. |
+| `TOOLSHED_ASK_ACTION`, `TOOLSHED_ASK_TOKEN` | The action to run there, and a machine access token whose role holds `actions.ask` and `actions.list`. The token also takes `_FILE`. |
 | `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |
 | `DEVICE_CA_FILE` | The estate's device authority, PEM. Empty turns the device door off. |
 | `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |

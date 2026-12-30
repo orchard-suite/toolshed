@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -26,10 +27,10 @@ type Machines struct {
 	// Members answers which of groups person is in, from the estate's
 	// directory. Nil when the estate gave Toolshed none to read.
 	Members Members
-	// Repo is where the shed file is kept and RepoPath its path there.
-	// Nil when the estate gave none: nothing can then be given or taken.
-	Repo     Repo
-	RepoPath string
+	// Asker asks for a second yes. Nil when the estate named nowhere to
+	// ask: a change that needs one is then refused.
+	Asker Asker
+	Log   *slog.Logger
 }
 
 // Members answers which of groups, by id, person is a member of,

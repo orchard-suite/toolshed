@@ -81,6 +81,7 @@ func TestCaseClash(t *testing.T) {
 // change, left alone when nothing does, stopped when the shed drops the
 // service, and stopped before it goes.
 func TestServiceScript(t *testing.T) {
+	t.Parallel()
 	needUnix(t)
 	if runtime.GOOS != "darwin" {
 		t.Skip("uname -m names the Mac's architecture only on a Mac")
@@ -148,6 +149,7 @@ func TestServiceScript(t *testing.T) {
 // that keeps a program runnable, through
 // a service's start, a quiet second run, and its stop.
 func TestServiceWindows(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
@@ -223,6 +225,7 @@ function Copy-Item { param([switch]$Force, $Path, $Destination) Microsoft.PowerS
 // and starts it again on that build: install writes a new file, so the
 // copy that runs is never written over.
 func TestServiceUpdateMac(t *testing.T) {
+	t.Parallel()
 	needUnix(t)
 	if runtime.GOOS != "darwin" {
 		t.Skip("uname -m names the Mac's architecture only on a Mac")

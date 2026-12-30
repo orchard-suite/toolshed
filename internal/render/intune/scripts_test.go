@@ -134,6 +134,7 @@ func TestToolsScript(t *testing.T) {
 }
 
 func TestAgentScript(t *testing.T) {
+	t.Parallel()
 	needUnix(t)
 	srv := served(t, map[string][]byte{"recap/3.1.0/recap.zip": skillZip(t, "# recap 3.1.0\n")})
 	home := t.TempDir()

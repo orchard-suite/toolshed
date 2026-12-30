@@ -84,6 +84,7 @@ func windowsScript(t *testing.T, field, text, served string, env ...string) (std
 // that runs, starts it again on that build, and leaves nothing aside.
 // A failure reaches stderr with its reason, where Intune keeps it.
 func TestWindowsUpdatesARunningService(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
@@ -143,6 +144,7 @@ func TestWindowsUpdatesARunningService(t *testing.T) {
 // them apart. Detection finds the old runs; the fix ends them, and only
 // them, and deletes the copies.
 func TestWindowsEndsOldBuildsLeftRunning(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
@@ -195,6 +197,7 @@ func TestWindowsEndsOldBuildsLeftRunning(t *testing.T) {
 // under a name just renamed away the old file's creation time; a file
 // placed that way still carries its download's write time.
 func TestWindowsPlacedTimeIsTheLater(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
@@ -225,6 +228,7 @@ func TestWindowsPlacedTimeIsTheLater(t *testing.T) {
 // against it. Only Windows hands a new file an old creation time, so
 // this is read from the text.
 func TestWindowsStampsThePlacedFile(t *testing.T) {
+	t.Parallel()
 	b, err := scripts.ReadFile("scripts/pack-windows.ps1")
 	if err != nil {
 		t.Fatal(err)

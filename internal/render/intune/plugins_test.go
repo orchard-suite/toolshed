@@ -85,6 +85,7 @@ var pluginsOnly = strings.Replace(shedText, "    tools: [catalog, recap, Claude,
 const addAcme = "plugin marketplace add https://plugins.example.com/marketplace.json"
 
 func TestAgentPlugins(t *testing.T) {
+	t.Parallel()
 	needUnix(t)
 	path := script(t, pluginsOnly, "Toolshed | Everyone | plugins and skills (macOS)", "http://127.0.0.1:1")
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "MARKETS=('acme=https://plugins.example.com/marketplace.json')") {
@@ -163,6 +164,7 @@ function Unregister-ScheduledTask { param($TaskName, [switch]$Confirm) }
 // TestPluginsWindows runs the Windows pack's plugins through each case
 // on PowerShell, the person's task included.
 func TestPluginsWindows(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
@@ -234,6 +236,7 @@ func TestPluginsWindows(t *testing.T) {
 // TestPolicyWindows checks the policy's detection says whether the value
 // is missing or holds something else.
 func TestPolicyWindows(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs pwsh off Windows")
 	}
