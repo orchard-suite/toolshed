@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.27](https://github.com/orchard-suite/toolshed/compare/v0.0.26...v0.0.27) (2026-12-30)
+
+### Features
+
+* **toolshed:** hand laptops the signed list of tools ([be5c8e6](https://github.com/orchard-suite/toolshed/commit/be5c8e6c654d166643165434a33b16355e99d662))
+
 ## [0.0.26](https://github.com/orchard-suite/toolshed/compare/v0.0.25...v0.0.26) (2026-12-30)
 
 ### Features

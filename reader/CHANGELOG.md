@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.4](https://github.com/orchard-suite/toolshed/compare/reader/v0.0.3...reader/v0.0.4) (2026-12-30)
+
+### Features
+
+* **reader:** keep a machine on its person's tools ([2ed2897](https://github.com/orchard-suite/toolshed/commit/2ed2897c5e6e8c755a26ddb757f5318ccca7d705))
+
 ## [0.0.3](https://github.com/orchard-suite/toolshed/compare/reader/v0.0.2...reader/v0.0.3) (2026-12-17)
 
 ### Features
