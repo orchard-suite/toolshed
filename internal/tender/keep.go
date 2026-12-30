@@ -62,7 +62,8 @@ func (k Keep) Tools(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(body)
 	mark := `"` + hex.EncodeToString(sum[:16]) + `"`
 	w.Header().Set("ETag", mark)
-	if r.Header.Get("If-None-Match") == mark {
+	// A proxy that packs the answer marks the tag weak; it is the same answer.
+	if strings.TrimPrefix(r.Header.Get("If-None-Match"), "W/") == mark {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
