@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.26](https://github.com/orchard-suite/toolshed/compare/v0.0.25...v0.0.26) (2026-12-30)
+
+### Features
+
+* **toolshed:** keep who has a tool, and hold it at once ([375b2d8](https://github.com/orchard-suite/toolshed/commit/375b2d8bca55a2dc403f22de79d249d0abfc38ca))
+
 ## [0.0.25](https://github.com/orchard-suite/toolshed/compare/v0.0.24...v0.0.25) (2026-12-30)
 
 ### Bug Fixes
