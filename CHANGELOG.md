@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.24](https://github.com/orchard-suite/toolshed/compare/v0.0.23...v0.0.24) (2026-12-30)
+
+### Bug Fixes
+
+* **toolshed:** keep grants in a file of their own ([7536c93](https://github.com/orchard-suite/toolshed/commit/7536c9376037cb20aef6b933d0e0a26c4276e895))
+
 ## [0.0.23](https://github.com/orchard-suite/toolshed/compare/v0.0.22...v0.0.23) (2026-12-30)
 
 ### Bug Fixes
