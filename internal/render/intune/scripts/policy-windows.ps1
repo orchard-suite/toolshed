@@ -13,6 +13,15 @@ $Mark = '# Written by Toolshed from the estate''s shed file. A change made here 
 $Key = 'HKLM:\SOFTWARE\Policies\ClaudeCode'
 $Wrong = @()
 
+# On a machine Tender keeps, the settings also name the helper Claude Code
+# starts with, but only once it is there and answers: Claude Code does not
+# start while its settings name a helper that is missing.
+$Helper = '__HELPER__'
+if ($Helper -and (Test-Path -LiteralPath $Helper)) {
+  $said = & { $ErrorActionPreference = 'Continue'; & $Helper 2>$null }
+  if ($LASTEXITCODE -eq 0 -and $said) { $Want = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__STARTED__')) }
+}
+
 $Have = (Get-ItemProperty -Path $Key -Name Settings -ErrorAction SilentlyContinue).Settings
 if ($Have -cne $Want) {
   # Whether the value is gone or holds something else: a report shows

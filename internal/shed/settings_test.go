@@ -107,7 +107,7 @@ installers:
 	}
 	for _, w := range []string{
 		"installers.intune.settings.cleanupPeriodDays: has no value",
-		"settingsRings[0].settings.extraKnownMarketplaces: is written from the shed's marketplaces",
+		"settingsRings[0].settings.extraKnownMarketplaces: is written by Toolshed from the rest of the shed",
 		"settingsRings[0].codex:",
 		`settingsRings[1].name: "Broker" is listed twice`,
 		`settingsRings[1].groups[0]: is in ring "broker" already`,
@@ -115,7 +115,7 @@ installers:
 		"settingsRings[1].settings.env.A: has no value",
 		"settingsRings[2].name: may not hold a bar",
 		"settingsRings[2].groups: is required",
-		"settingsRings[2]: names settings, a codex config, or both",
+		"settingsRings[2]: names settings, a codex config, or how its laptops are kept",
 	} {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("the check lacks %q:\n%v", w, err)

@@ -14,28 +14,37 @@ in the estate's Vantage hub) from its first commit.
 
 | Path | Holds |
 | --- | --- |
-| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `shed verify`, `intune`, `version`. Wiring only. |
+| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `shed verify`, `intune`, `list`, `version`. Wiring only. |
 | `internal/app` | Settings, checked at start, and the wiring of the modules and the machine door. |
 | `internal/api` | The error body, request ids, the access log, cursors, and the route declarations `openapi.yaml` is generated from. |
 | `internal/gate` | Service tokens on the machine door. |
 | `internal/shed` | The shed file format: parse, check, and which packs a machine holds, with what was given and taken laid on it. |
 | `internal/compare` | A report set against a shed. Pure: reads both, writes nothing. |
 | `internal/machines` | The domain: the store (the only code that writes its tables), what was given and taken and by whom, the asks that wait for a second yes, routes, and agent tools. |
-| `internal/tender` | Tender's ask and post, behind platformkit's device door. |
+| `internal/tender` | Tender's ask and post, and the tools and files it keeps a machine by, behind platformkit's device door. |
+| `internal/list` | The signed list Tender keeps machines by: built from the shed and the tools' files, by the estate's pipeline. |
+| `internal/ports/registry` | The list port: the estate's container registry, which holds the list and its files. |
 | `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
 | `internal/ports/orrery` | The second-yes port: a change an administrator may not make alone is a run in the estate's Orrery. |
 | `internal/ports/cosign` | The signature port: whether a release carries its signer's keyless signature, asked of the `cosign` command. |
 | `internal/render/intune` | The Intune renderer (ORC-0078): the objects a shed's laptop packs need, the scripts they carry (`scripts/`), and apply over Microsoft Graph. |
-| `internal/azure` | Signing in as the pod's workload identity. |
+| `internal/azure` | Signing in as the pod's workload identity, and signing with a key in Key Vault. |
 | `internal/ports/entra` | The directory port: which of a ring's groups a person is in, from Entra over Graph. |
 | `migrations` | Numbered SQL, forward only. A shipped file is never edited. |
 | `reader` | Tender's agent-tooling reader, a module of its own. |
+| `reader/keep` | What Tender keeps a machine's tools with: the list, its signature, and what goes where. In the reader's module. |
 
 ## Rules
 
-- Toolshed installs nothing and commands no machine. The hub reads
-  reports and the shed, and answers. `toolshed intune` hands packs to the
-  estate's installer and is run by the estate's pipeline, never the hub.
+- The hub installs nothing and commands no machine: it answers one that
+  asks. It holds no key that signs, so it says who holds a tool and never
+  what a tool is. `toolshed list` and `toolshed intune` are run by the
+  estate's pipeline, never the hub.
+- `reader/keep` puts on a machine only what a list signed by the estate's
+  key names, each file checked against its digest. It changes a machine
+  whole or not at all, touches nothing it did not put there, and leaves a
+  machine as it is when anything is wrong. Nothing Claude Code needs to
+  start may wait on the network.
 - A renderer owns only the objects named with the estate's prefix, and
   deletes last, after every create and update.
 - The scripts in `internal/render/intune/scripts` run on people's
@@ -58,8 +67,8 @@ in the estate's Vantage hub) from its first commit.
   that Tender imports: the standard library only. Its exported surface
   (`Name`, `Version`, `Config`, `Read`, the report types) is a wire
   contract with Tender and with `internal/tender`; a change to the
-  report's shape is a new report version, never an edit of version 1. It
-  only reads, and runs a command line only to ask its version. A report
+  report's shape is a new report version, never an edit of version 1. The
+  reader only reads, and runs a command line only to ask its version. A report
   never carries a path, a command's arguments, an environment value, a
   header, a URL's path or query, or a file's contents. Commit its changes
   scoped `reader`; they release as `reader/v<version>`.

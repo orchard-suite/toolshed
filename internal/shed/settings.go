@@ -26,6 +26,9 @@ type SettingsRing struct {
 	// Codex is Codex's managed config: a TOML document, or a map
 	// written as one.
 	Codex any `yaml:"codex,omitempty" json:"codex,omitempty"`
+	// Keep is how the ring's laptops get their tools: empty from the
+	// packs, beside, or alone.
+	Keep string `yaml:"keep,omitempty" json:"keep,omitempty"`
 }
 
 // wholeKeys are Claude Code settings it never merges across sources: the
@@ -177,8 +180,8 @@ func checkSettingsRings(p string, rings []SettingsRing) Invalid {
 			}
 			holder[strings.ToLower(g)] = r.Name
 		}
-		if len(r.Settings) == 0 && r.Codex == nil {
-			add(rp, "names settings, a codex config, or both")
+		if len(r.Settings) == 0 && r.Codex == nil && r.Keep == "" {
+			add(rp, "names settings, a codex config, or how its laptops are kept")
 		}
 		out = append(out, checkSettings(rp+".settings", r.Settings)...)
 		if _, err := r.CodexTOML(); err != nil {
@@ -194,7 +197,7 @@ func checkSettings(p string, settings map[string]any) Invalid {
 	var out Invalid
 	for _, k := range ownKeys {
 		if _, ok := settings[k]; ok {
-			out = append(out, Issue{Path: p + "." + k, Message: "is written from the shed's marketplaces"})
+			out = append(out, Issue{Path: p + "." + k, Message: "is written by Toolshed from the rest of the shed"})
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(settings)) {

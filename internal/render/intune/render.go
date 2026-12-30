@@ -2,8 +2,9 @@
 // that keep them on each laptop (ORC-0078): the Claude Code policy, one
 // more for each settings ring with its Codex config, and per pack a
 // macOS script for its command lines, a macOS script for its plugins
-// and skills, and one Windows remediation. It only renders;
-// apply.go makes Intune match.
+// and skills, and one Windows remediation. A ring whose laptops Tender
+// keeps gets one script instead, for Tender itself (keep.go). It only
+// renders; apply.go makes Intune match.
 package intune
 
 import (
@@ -100,7 +101,7 @@ func Of(s *shed.Shed) (Render, error) {
 	if err != nil {
 		return Render{}, err
 	}
-	r.Objects = append(policies, r.Objects...)
+	r.Objects = append(policies, packsOf(in, r.Objects)...)
 	return r, nil
 }
 
@@ -268,7 +269,7 @@ func fill(file string, quote func(string) string, vars map[string]string) (strin
 	if err != nil {
 		return "", err
 	}
-	s := string(b)
+	s := strings.Replace(string(b), "#KEEP\n", vars["KEEP"], 1)
 	for k, v := range vars {
 		if k == "TOOLS" || k == "PLUGINS" || k == "SKILLS" || k == "SERVICES" || k == "MARKETS" {
 			s = strings.ReplaceAll(s, "__"+k+"__", v)

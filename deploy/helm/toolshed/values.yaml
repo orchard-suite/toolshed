@@ -36,6 +36,15 @@ ask:
   action: ""
   secret: ""
 
+# The signed list of what laptops keep, which `toolshed list push` puts in
+# a registry. Empty keeps no laptop.
+list:
+  # <registry>/<repository>:<tag>
+  ref: ""
+  # A Secret of type kubernetes.io/dockerconfigjson that may read it. An
+  # Azure registry needs none: the pod reads it as its workload identity.
+  pullSecret: ""
+
 device:
   # A ConfigMap with the key ca.pem: the estate's device authority.
   # Empty turns the device door off, and no machine can report.

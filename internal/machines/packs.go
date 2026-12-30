@@ -45,3 +45,20 @@ func (m *Machines) PacksFor(ctx context.Context, person, target string) (PersonP
 	}
 	return PersonPacks{Person: person, Target: target, ShedDigest: s.Digest, Packs: s.Holds(target, person, member)}, nil
 }
+
+// HeldOnLaptop names every tool person holds on a laptop, by id and in
+// order: their packs' tools and what was given them, less what was taken.
+func (m *Machines) HeldOnLaptop(ctx context.Context, person string) ([]string, error) {
+	h, err := m.PacksFor(ctx, person, shed.Laptop)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, pk := range h.Packs {
+		for _, t := range pk.Tools {
+			out = append(out, t.ID())
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}

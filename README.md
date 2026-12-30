@@ -5,10 +5,12 @@ machines, where it came from, and whether each machine holds it. It is a
 member of the Orchard suite, on the floor beside Rootstock: Rootstock
 delivers software to environments, Toolshed delivers tools to machines.
 
-It installs nothing. The estate's own installers (device management, the
-harness's managed settings, a configuration tool, the sandbox base image)
-put tools on machines. Tender, the suite's device agent, reports what each
-machine really holds. Toolshed sets that against the estate's shed.
+It says who holds what, and Tender, the suite's device agent, makes each
+person's machine match: it asks every few minutes, and installs only what a
+list signed by the estate names. A machine Tender does not keep gets its
+tools from the estate's own installers (device management, a configuration
+tool, the sandbox base image). Tender also reports what each machine really
+holds, and Toolshed sets that against the estate's shed.
 
 ## What it does today
 
@@ -42,6 +44,9 @@ machine really holds. Toolshed sets that against the estate's shed.
   gives a tool to one person or one directory group, or takes it, names
   who pressed, and holds at once in every session they start and on every
   computer Tender keeps. See "Give and take".
+- **Keeps each laptop on its person's tools.** Tender asks which tools its
+  person holds, gets the missing ones, and takes away the ones that are no
+  longer theirs. See "Keep a machine".
 - **Checks who signed what it admits.** `toolshed shed verify <file>`
   takes every tool that names its `signer` and checks that the admitted
   version is published at its `artifact` with that signature. It names each
@@ -276,6 +281,64 @@ gave and took, so somebody is told.
 Back up the database: it is the only place this is kept. While it does not
 answer, Toolshed serves what it read last and refuses a press.
 
+## Keep a machine
+
+The estate's pipeline makes one signed list from the shed: every tool Tender
+can keep (a plugin, a skill, an agent, or a command line), its version, and
+the SHA-256 of its files. Toolshed hands that list to a machine with the ids
+of the tools its person holds. Tender checks the signature with the estate's
+public key, which is in its own settings and never comes from Toolshed. So
+Toolshed decides who holds a tool, and can never decide what a tool is.
+
+```bash
+toolshed list build shed.yaml laid out    # laid/<kind>/<name>/<version>/ holds each tool's files
+toolshed list sign out --public key.pem --vault-key https://<vault>/keys/<name>
+toolshed list push out <registry>/<repository>:<tag>
+```
+
+- **What is laid out.** A plugin, a skill, or an agent is its own folder. A
+  command line is one program for each platform,
+  `<name>-<darwin|windows|linux>-<arm64|amd64>[.exe]`, or one
+  `<name>.tar.gz` that holds it, with an optional `SHA256SUMS` that build
+  checks. `build` names each tool it left out for having no files; Tender
+  leaves those to whatever installed them. It leaves out a Codex plugin and a
+  command line that is a `service` for the same reason.
+- **The key** is an EC P-256 key in a Key Vault that never lets it out, or a
+  PEM file with `--key-file`. `sign` checks its own signature with `--public`
+  before it writes it. A machine may hold two public keys, so a key is
+  changed by adding the new one, signing with it, then dropping the old.
+- **Newer only.** A list carries the time it was built, and a machine never
+  goes back to an older one. To go back, build the older shed again.
+- **What a machine does without Toolshed.** It goes on with what it has, and
+  Claude Code starts from the machine's own disk. A file whose digest is
+  wrong is not used, and the tool's last version stays.
+- **Claude Code** starts with the machine's plugins as managed settings, so a
+  plugin that was taken cannot be switched on again. An open conversation
+  loses it about a minute after Tender does. A plugin a person added by
+  themselves, from anywhere else, is left alone.
+
+### Move Intune's laptops to Tender
+
+`installers.intune.keeper` names the shed's own Tender (an admitted `cli`
+with a `version` and a `service`), and `keep` says how laptops are kept: on
+a settings ring for its groups, or on `installers.intune` for everyone no
+ring lists.
+
+- Without `keep`, the packs install everything.
+- `keep: beside` has Tender keep the tools too, while the packs go on.
+  Nothing a person has changes. A machine is ready once its Tender has kept
+  its tools.
+- `keep: alone` takes the packs off those laptops. Intune then keeps only
+  Tender and the settings Claude Code starts with. What the packs installed
+  goes from a machine once Tender has kept that machine's tools, and not
+  before.
+
+A ring may be `alone` only when every ring before it is, since a person in
+two rings gets the first. To go back, set `beside`: the packs and the policy
+return on Intune's next run. Claude Code does not start when its settings
+name a helper that is missing, so each script names the helper only after it
+answered on that machine.
+
 ## Run it
 
 ```bash
@@ -286,7 +349,15 @@ toolshed shed check <file>
 toolshed shed verify <file>    # check the signature of each admitted release
 toolshed intune plan <file>    # what Intune would change; changes nothing
 toolshed intune apply <file>   # make Intune hold every laptop pack
+toolshed list build <file> <laid> <out>    # the list Tender keeps machines by
+toolshed list sign <out> --public <pem> (--vault-key <address> | --key-file <pem>)
+toolshed list push <out> <ref>             # to the estate's registry
 ```
+
+`toolshed list sign` signs in to the vault with `VAULT_TOKEN`, else the
+workload identity, which needs the key's sign right and no more.
+`toolshed list push`, and the hub that reads it, use docker's saved sign-in;
+an Azure registry also takes the workload identity.
 
 `toolshed intune` signs in to Microsoft Graph with `GRAPH_TOKEN`, or the
 workload identity in `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and
@@ -303,6 +374,7 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `TOOLSHED_SHED_FILE` | The shed file, and the pins file it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to any of them; a change that does not parse keeps the last good shed. |
 | `TOOLSHED_ASK_URL`, `TOOLSHED_ASK_WEB` | The Orrery a change that needs a second yes is asked for in: its machine port, and the origin people open it at. Empty refuses such a change. |
 | `TOOLSHED_ASK_ACTION`, `TOOLSHED_ASK_TOKEN` | The action to run there, and a machine access token whose role holds `actions.ask` and `actions.list`. The token also takes `_FILE`. |
+| `TOOLSHED_LIST` | The signed list, `<registry>/<repository>:<tag>`, read again each minute. Empty keeps no machine. Needs `DEVICE_CA_FILE`. |
 | `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |
 | `DEVICE_CA_FILE` | The estate's device authority, PEM. Empty turns the device door off. |
 | `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |

@@ -17,6 +17,10 @@ not this file, for that.
 3. A question about what should be there: `toolshed_shed`, with `pack`
    for one pack.
 
+On a machine Tender keeps, a plugin from the marketplace `toolshed` is one
+Tender put there. Who holds a tool is changed by an administrator in the
+estate's Vantage, never here.
+
 Say when a machine last reported (`scannedAt`), in the person's time
 zone. A machine that has not reported is not in Toolshed: say so, never
 guess what it holds.

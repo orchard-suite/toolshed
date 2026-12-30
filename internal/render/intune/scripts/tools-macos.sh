@@ -73,6 +73,7 @@ for t in ${TOOLS[@]+"${TOOLS[@]}"}; do
   fi
   echo "$version$svc" > "$STATE/$PACK/$name"
 done
+#KEEP
 # A tool this pack put here and no longer lists goes, unless another
 # pack still keeps it.
 for f in "$STATE/$PACK"/*; do
