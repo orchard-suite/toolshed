@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -140,8 +139,12 @@ func (m *Machines) memberOf(ctx context.Context, s *shed.Shed, person string) (m
 }
 
 // ErrNoRepo is a change asked of a Toolshed that was given no repository
-// to write the shed in.
-var ErrNoRepo = errors.New("this Toolshed was given no repository to change the shed in: set TOOLSHED_REPO")
+// to write the grants in, and ErrNoGrants one asked where the shed names
+// no grants file.
+var (
+	ErrNoRepo   = errors.New("this Toolshed was given no repository to write what was given in: set TOOLSHED_REPO")
+	ErrNoGrants = errors.New("the shed names no grants file, so nothing can be given or taken here: add `grants: grants.yaml` to it")
+)
 
 // Changed is a change that was made.
 type Changed struct {
@@ -154,9 +157,9 @@ type Changed struct {
 	Laptop []string `json:"laptop"`
 }
 
-// Change gives and takes tools: it writes the shed file's grants part in
-// the repository people review it in, checked as any shed is. What a
-// machine holds follows once the estate delivers the file.
+// Change gives and takes tools: it writes the grants file in the
+// repository the shed is reviewed in, checked with the shed as any is.
+// What a machine holds follows once the estate delivers the file.
 func (m *Machines) Change(ctx context.Context, changes []shed.Change, why string) (Changed, error) {
 	if m.Repo == nil {
 		return Changed{}, ErrNoRepo
@@ -176,15 +179,17 @@ func (m *Machines) Change(ctx context.Context, changes []shed.Change, why string
 }
 
 func (m *Machines) change(ctx context.Context, changes []shed.Change, why string) (Changed, error) {
+	now := m.Sheds.Current()
+	if now.GrantsFile == "" {
+		return Changed{}, ErrNoGrants
+	}
 	file, err := m.Repo.Read(ctx, m.RepoPath)
 	if err != nil {
-		return Changed{}, fmt.Errorf("read the shed: %w", err)
+		return Changed{}, fmt.Errorf("read the grants: %w", err)
 	}
-	beside := func(name string) ([]byte, error) {
-		f, err := m.Repo.Read(ctx, path.Join(path.Dir(m.RepoPath), name))
-		return f.Content, err
-	}
-	s, err := shed.ParseWith(file.Content, beside)
+	// The shed in effect, beside the newest grants: a give on its way out
+	// is already counted.
+	s, err := now.WithGrants(file.Content)
 	if err != nil {
 		return Changed{}, err
 	}
@@ -196,11 +201,11 @@ func (m *Machines) change(ctx context.Context, changes []shed.Change, why string
 	if reflect.DeepEqual(grants, shed.Grants{Given: orEmpty(s.Grants.Given), Taken: orEmpty(s.Grants.Taken)}) {
 		return out, nil
 	}
-	next, err := shed.WriteGrants(file.Content, grants)
+	next, err := grants.Encode()
 	if err != nil {
 		return Changed{}, err
 	}
-	if _, err := shed.ParseWith(next, beside); err != nil {
+	if _, err := s.WithGrants(next); err != nil {
 		return Changed{}, err
 	}
 	url, err := m.Repo.Write(ctx, m.RepoPath, next, file.Rev, message(changes, why))
@@ -314,7 +319,7 @@ func answer(w http.ResponseWriter, r *http.Request, err error) {
 		api.Fail(w, r, http.StatusBadRequest, api.Invalid, ask.Error()+".", nil)
 	case errors.As(err, &refused):
 		api.Fail(w, r, http.StatusUnprocessableEntity, api.Invalid, refused.Error()+".", nil)
-	case errors.Is(err, ErrNoRepo), errors.Is(err, forge.ErrMoved):
+	case errors.Is(err, ErrNoRepo), errors.Is(err, ErrNoGrants), errors.Is(err, forge.ErrMoved):
 		api.Fail(w, r, http.StatusConflict, api.Conflict, err.Error()+".", nil)
 	default:
 		api.Fail(w, r, http.StatusBadGateway, api.Unavailable, err.Error()+".", nil)

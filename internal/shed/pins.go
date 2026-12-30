@@ -96,14 +96,19 @@ func (s *Shed) applyPins(read func(string) ([]byte, error)) ([]byte, Invalid) {
 	return b, out
 }
 
-// digest is the shed's: its file's sha256, or, with pins, the sha256 of
-// both files, so a moved pin is a new shed.
-func digest(shed, pins []byte) string {
+// digest is the shed's: its file's sha256, or, with files beside it, the
+// sha256 of them all, so a moved pin or a tool given is a new shed.
+func digest(shed, pins, grants []byte) string {
 	h := sha256.New()
 	h.Write(shed)
-	if pins != nil {
-		h.Write([]byte("\x00pins\x00"))
-		h.Write(pins)
+	for _, beside := range []struct {
+		name string
+		b    []byte
+	}{{"pins", pins}, {"grants", grants}} {
+		if beside.b != nil {
+			h.Write([]byte("\x00" + beside.name + "\x00"))
+			h.Write(beside.b)
+		}
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

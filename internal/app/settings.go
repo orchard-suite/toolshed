@@ -93,7 +93,7 @@ func Load(getenv func(string) string) (Settings, error) {
 		errs = append(errs, fmt.Errorf("TOOLSHED_DIRECTORY %q: want entra, or leave it unset", s.Directory))
 	}
 	if s.Repo != "" && s.RepoPath == "" {
-		errs = append(errs, errors.New("TOOLSHED_REPO_PATH: required beside TOOLSHED_REPO, the shed file's path in it"))
+		errs = append(errs, errors.New("TOOLSHED_REPO_PATH: required beside TOOLSHED_REPO, the grants file's path in it"))
 	}
 	if s.PublicURL != "" {
 		if u, err := url.Parse(s.PublicURL); err != nil || u.Scheme == "" || u.Host == "" || (u.Path != "" && u.Path != "/") {

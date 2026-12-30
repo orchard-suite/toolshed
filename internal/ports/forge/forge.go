@@ -1,5 +1,5 @@
-// Package forge keeps the shed file where people review it: one file on
-// one branch of a repository, on GitHub or GitLab. It reads the file, and
+// Package forge keeps the grants file beside the shed people review: one
+// file on one branch of a repository, on GitHub or GitLab. It reads the file, and
 // writes a new version of it over the one it read, never over another's.
 package forge
 
@@ -25,7 +25,7 @@ import (
 )
 
 // ErrMoved is a write over a version that is no longer the newest.
-var ErrMoved = errors.New("the shed file changed while this was written")
+var ErrMoved = errors.New("the grants changed while this was written")
 
 // ErrNotFound is a file the branch does not hold.
 var ErrNotFound = errors.New("the forge holds no such file")
@@ -254,7 +254,7 @@ func (a *appToken) get(ctx context.Context) (string, error) {
 		Expires time.Time `json:"expires_at"`
 	}
 	// The token carries what the app was granted, for this repository
-	// alone: an app granted the shed and pins files by path (GitHub's
+	// alone: an app granted the grants file by path (GitHub's
 	// Single file permission) can write nothing else.
 	body := map[string]any{"repositories": []string{a.repo.path[strings.Index(a.repo.path, "/")+1:]}}
 	if err := a.repo.call(ctx, http.MethodPost, "/app/installations/"+url.PathEscape(a.installation)+"/access_tokens", unsigned+"."+base64.RawURLEncoding.EncodeToString(sig), body, &got); err != nil {
