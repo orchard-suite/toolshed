@@ -18,6 +18,7 @@ import (
 const pinnedShed = `# reviewed
 version: 1
 pins: pins.yaml
+grants: grants.yaml
 marketplaces:
   - {name: shop, source: "github:acme/plugins"}
 tools:
@@ -34,7 +35,7 @@ packs:
 // hub serves one GitHub repository's two files, and lets somebody else
 // write first when moved is set.
 func hub(t *testing.T, moved bool) (*forge.Repo, map[string]string) {
-	files := map[string]string{"etc/shed.yaml": pinnedShed, "etc/pins.yaml": "version: 1\npins: {plugin/orders: {version: 1.2.0}}\n"}
+	files := map[string]string{"etc/grants.yaml": "version: 1\n"}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := strings.TrimPrefix(r.URL.Path, "/repos/acme/estate/contents/")
 		sha := func() string {
@@ -46,7 +47,7 @@ func hub(t *testing.T, moved bool) (*forge.Repo, map[string]string) {
 		}
 		if moved {
 			moved = false
-			files[p] = strings.Replace(files[p], "# reviewed", "# reviewed twice", 1)
+			files[p] = "version: 1\ngiven: [{person: cy@example.com, tools: [plugin/orders]}]\n"
 		}
 		var put struct{ Content, SHA string }
 		_ = json.NewDecoder(r.Body).Decode(&put)
@@ -70,7 +71,19 @@ func hub(t *testing.T, moved bool) (*forge.Repo, map[string]string) {
 // of the file when it already stands, and says what the laptop keeps.
 func TestAChangeNeverWritesOverAnothers(t *testing.T) {
 	repo, files := hub(t, true)
-	m := &Machines{Sheds: shedfile.NewMemory(nil), Repo: repo, RepoPath: "etc/shed.yaml", Members: func(_ context.Context, person string, groups []string) ([]string, error) {
+	now := func() *shed.Shed {
+		s, err := shed.ParseWith([]byte(pinnedShed), func(name string) ([]byte, error) {
+			if name == "pins.yaml" {
+				return []byte("version: 1\npins: {plugin/orders: {version: 1.2.0}}\n"), nil
+			}
+			return []byte(files["etc/grants.yaml"]), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	m := &Machines{Sheds: shedfile.NewMemory(now()), Repo: repo, RepoPath: "etc/grants.yaml", Members: func(_ context.Context, person string, groups []string) ([]string, error) {
 		if person == "ada@example.com" {
 			return groups, nil
 		}
@@ -81,7 +94,7 @@ func TestAChangeNeverWritesOverAnothers(t *testing.T) {
 	if err != nil || !done.Changed || !slices.Equal(done.Laptop, []string{"orders"}) {
 		t.Fatalf("%+v %v", done, err)
 	}
-	if got := files["etc/shed.yaml"]; !strings.HasPrefix(got, "# reviewed twice\n") || !strings.Contains(got, "taken:") {
+	if got := files["etc/grants.yaml"]; !strings.Contains(got, "cy@example.com") || !strings.Contains(got, "taken:") {
 		t.Errorf("wrote over the other change:\n%s", got)
 	}
 	if again, err := m.Change(context.Background(), take, ""); err != nil || again.Changed {
@@ -90,11 +103,7 @@ func TestAChangeNeverWritesOverAnothers(t *testing.T) {
 	if _, err := m.Change(context.Background(), []shed.Change{{Person: "bob@example.com", Tool: "plugin/orders", Give: true}}, ""); err != nil {
 		t.Fatal(err)
 	}
-	s, err := shed.ParseWith([]byte(files["etc/shed.yaml"]), func(string) ([]byte, error) { return []byte(files["etc/pins.yaml"]), nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.Sheds = shedfile.NewMemory(s)
+	m.Sheds = shedfile.NewMemory(now())
 	h, err := m.HoldingsFor(context.Background(), []string{"ada@example.com", "bob@example.com"}, []string{"6F1D2C3B-0000-4000-8000-000000000002"})
 	if err != nil {
 		t.Fatal(err)

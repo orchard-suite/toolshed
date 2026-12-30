@@ -64,14 +64,20 @@ type Shed struct {
 	// Installers holds what a renderer needs to hand a pack to one of
 	// the estate's installers.
 	Installers Installers `yaml:"installers,omitempty" json:"installers"`
-	// Grants are the tools given or taken one at a time. The given ones
-	// are among Packs too, once the file is read.
-	Grants Grants `yaml:"grants,omitempty" json:"grants"`
+	// GrantsFile names the grants file beside the shed: the tools given or
+	// taken one at a time, which only Toolshed writes.
+	GrantsFile string `yaml:"grants,omitempty" json:"grantsFile,omitempty"`
+	// Grants are what that file holds. The given ones are among Packs
+	// too, once the file is read.
+	Grants Grants `yaml:"-" json:"grants"`
 	// Digest is sha256:<hex> of the file's bytes, so a reader can tell
 	// which shed a comparison used.
 	Digest string `yaml:"-" json:"digest"`
 	// reviewed are the packs people wrote, before the grants joined them.
 	reviewed []Pack
+	// file and pins are the bytes read, so WithGrants can read the same
+	// shed again beside other grants.
+	file, pins []byte
 }
 
 // Marketplace is a marketplace plugins may come from.
@@ -226,7 +232,12 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	if len(bad) > 0 {
 		return nil, bad
 	}
-	s.Digest = digest(b, pins)
+	grants, bad := s.readGrants(read)
+	if len(bad) > 0 {
+		return nil, bad
+	}
+	s.file, s.pins = b, pins
+	s.Digest = digest(b, pins, grants)
 	for i := range s.Tools {
 		t := &s.Tools[i]
 		if t.Harness == "" && t.harnessed() {

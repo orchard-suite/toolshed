@@ -3,6 +3,7 @@ package shed
 import (
 	"bytes"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -10,9 +11,9 @@ import (
 )
 
 // Grants are the tools an administrator gave or took one at a time, from
-// a page of the estate's own. Toolshed writes this one part of the shed
-// file, and nobody else does: the reviewed packs around it stay as people
-// wrote them.
+// a page of the estate's own. They are in a file beside the shed, which
+// the shed names with `grants`. Only Toolshed writes it, so an estate can
+// let that one file through where every other change is reviewed.
 type Grants struct {
 	Given []Grant `yaml:"given,omitempty" json:"given"`
 	Taken []Grant `yaml:"taken,omitempty" json:"taken"`
@@ -36,6 +37,52 @@ type Grant struct {
 func (g Grant) key() string { return strings.ToLower(g.Person + "|" + g.Group) }
 
 func (g Grant) empty() bool { return len(g.Tools) == 0 && len(g.Shelf) == 0 }
+
+type grantsFile struct {
+	Version int `yaml:"version"`
+	Grants  `yaml:",inline"`
+}
+
+// readGrants reads the grants file the shed names, and answers its bytes.
+func (s *Shed) readGrants(read func(string) ([]byte, error)) ([]byte, Invalid) {
+	issue := func(format string, a ...any) Invalid {
+		return Invalid{{Path: "grants", Message: fmt.Sprintf(format, a...)}}
+	}
+	if s.GrantsFile == "" {
+		return nil, nil
+	}
+	if read == nil {
+		return nil, issue("a shed with grants is read from a file, beside its grants file")
+	}
+	if filepath.Base(s.GrantsFile) != s.GrantsFile || strings.HasPrefix(s.GrantsFile, ".") {
+		return nil, issue("names a file beside the shed, by its name alone")
+	}
+	b, err := read(s.GrantsFile)
+	if err != nil {
+		return nil, issue("%s", err)
+	}
+	var gf grantsFile
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&gf); err != nil {
+		return nil, issue("%s: %s", s.GrantsFile, err)
+	}
+	if gf.Version != 1 {
+		return nil, issue("%s: version must be 1", s.GrantsFile)
+	}
+	s.Grants = gf.Grants
+	return b, nil
+}
+
+// WithGrants is the same shed beside another version of its grants file.
+func (s *Shed) WithGrants(file []byte) (*Shed, error) {
+	return parse(s.file, func(name string) ([]byte, error) {
+		if name == s.GrantsFile {
+			return file, nil
+		}
+		return s.pins, nil
+	})
+}
 
 // applyGrants makes the given grants packs. A person's joins the pack they
 // already have, where the shed writes them one.
@@ -295,41 +342,16 @@ func add(list []Grant, who Grant, ref string, st *ShelfTool) []Grant {
 	return out
 }
 
-const grantsNote = "# Tools given or taken one at a time. Toolshed writes this part; change the packs above by hand.\n"
+const grantsNote = "# Tools given or taken one at a time. Toolshed writes this file; change the packs in the shed by hand.\n"
 
-// WriteGrants answers the shed file with its grants part replaced and
-// every other byte as it was. No grants takes the part out.
-func WriteGrants(file []byte, g Grants) ([]byte, error) {
-	var block []byte
-	if len(g.Given) > 0 || len(g.Taken) > 0 {
-		var b bytes.Buffer
-		b.WriteString(grantsNote)
-		enc := yaml.NewEncoder(&b)
-		enc.SetIndent(2)
-		if err := enc.Encode(map[string]Grants{"grants": g}); err != nil {
-			return nil, err
-		}
-		block = b.Bytes()
+// Encode is the grants file that holds g.
+func (g Grants) Encode() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString(grantsNote)
+	enc := yaml.NewEncoder(&b)
+	enc.SetIndent(2)
+	if err := enc.Encode(grantsFile{Version: 1, Grants: g}); err != nil {
+		return nil, err
 	}
-	lines := strings.SplitAfter(string(file), "\n")
-	start := slices.IndexFunc(lines, func(l string) bool { return l == "grants:\n" || strings.HasPrefix(l, "grants: ") })
-	if start < 0 {
-		text := strings.TrimRight(string(file), "\n") + "\n"
-		if block == nil {
-			return []byte(text), nil
-		}
-		return append([]byte(text+"\n"), block...), nil
-	}
-	end := start + 1
-	for end < len(lines) && (strings.HasPrefix(lines[end], " ") || strings.HasPrefix(lines[end], "-")) {
-		end++
-	}
-	if start > 0 && lines[start-1] == grantsNote {
-		start--
-	}
-	head := strings.Join(lines[:start], "")
-	if block == nil {
-		head = strings.TrimRight(head, "\n") + "\n"
-	}
-	return []byte(head + string(block) + strings.Join(lines[end:], "")), nil
+	return b.Bytes(), nil
 }

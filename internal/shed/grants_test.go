@@ -9,10 +9,13 @@ const design = "0a4b82ad-0000-4000-8000-000000000002"
 
 func alone(string) (map[string]bool, error) { return map[string]bool{}, nil }
 
-// remake writes changes into file and reads it back, as the forge does.
+const none = "version: 1\n"
+
+// remake writes changes over the grants in file and reads the shed again
+// beside them, as the forge does.
 func remake(t *testing.T, file string, changes ...Change) (string, *Shed) {
 	t.Helper()
-	s, err := Parse([]byte(file))
+	s, err := ParseWith([]byte(good+"grants: grants.yaml\n"), func(string) ([]byte, error) { return []byte(file), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,11 +23,11 @@ func remake(t *testing.T, file string, changes ...Change) (string, *Shed) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := WriteGrants([]byte(file), g)
+	b, err := g.Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := Parse(b)
+	next, err := s.WithGrants(b)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, b)
 	}
@@ -49,9 +52,8 @@ func session(s *Shed, person string, groups ...string) string {
 }
 
 // A give or a take reaches the person or the group it names and nobody
-// else, and never moves a line people wrote.
+// else.
 func TestAGiveOrATakeReachesOnlyWhoItNames(t *testing.T) {
-	reviewed := "# why\n" + good
 	for name, c := range map[string]struct {
 		changes []Change
 		person  string
@@ -67,36 +69,32 @@ func TestAGiveOrATakeReachesOnlyWhoItNames(t *testing.T) {
 		"take from a group":                   {[]Change{{Group: design, Name: "Design", Shelf: "orders", Tool: "mcp_server/orders"}}, "ada@example.com", design, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			file, s := remake(t, reviewed, c.changes...)
+			file, s := remake(t, none, c.changes...)
 			groups := []string{}
 			if c.group != "" {
 				groups = append(groups, c.group)
 			}
 			if got := session(s, c.person, groups...); got != c.want {
-				t.Errorf("holds %q, want %q\n%s", got, c.want, file[len(reviewed):])
+				t.Errorf("holds %q, want %q\n%s", got, c.want, file)
 			}
 			if got := session(s, "bob@example.com"); got != "mcp_server/orders orders:read" {
 				t.Errorf("somebody else now holds %q", got)
-			}
-			if !strings.HasPrefix(file, reviewed) {
-				t.Error("the reviewed part moved")
 			}
 		})
 	}
 }
 
-// Writing twice replaces the part, keeps what follows it, and an empty
-// one leaves the file as people wrote it.
-func TestTheGrantsPartIsReplacedNeverStacked(t *testing.T) {
-	once, _ := remake(t, good, Change{Person: "ada@example.com", Shelf: "hunting", Give: true})
-	once += "installers: {}\n"
-	twice, _ := remake(t, once, Change{Person: "bob@example.com", Shelf: "hunting", Give: true})
-	if strings.Count(twice, "\ngrants:") != 1 || strings.Count(twice, grantsNote) != 1 || !strings.HasSuffix(twice, "installers: {}\n") {
-		t.Errorf("stacked, or lost what follows:\n%s", twice)
+// A later change keeps the ones before it, and moves the shed's digest.
+func TestALaterChangeKeepsTheOnesBefore(t *testing.T) {
+	once, first := remake(t, none, Change{Person: "ada@example.com", Shelf: "hunting", Give: true})
+	_, both := remake(t, once, Change{Person: "bob@example.com", Shelf: "hunting", Give: true})
+	for _, person := range []string{"ada@example.com", "bob@example.com"} {
+		if got := session(both, person); !strings.Contains(got, "hunting:read") {
+			t.Errorf("%s holds %q", person, got)
+		}
 	}
-	back, _ := remake(t, twice, Change{Person: "ada@example.com", Shelf: "hunting"}, Change{Person: "bob@example.com", Shelf: "hunting"})
-	if back != good+"installers: {}\n" {
-		t.Errorf("not as it was:\n%s", back)
+	if first.Digest == both.Digest {
+		t.Error("the digest did not move")
 	}
 }
 

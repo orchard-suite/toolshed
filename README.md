@@ -217,29 +217,29 @@ one of everything.
   ignored. The shed's digest covers both files, and a change to either is
   read again.
 
-- **Grants** are tools given or taken one at a time, in the shed file's
-  own `grants` part:
+- **Grants** are tools given or taken one at a time. A shed names
+  `grants: grants.yaml`, a file beside it:
 
   ```yaml
-  grants:
-    given:
-      - {person: ada@example.com, shelf: [{tool: hunting, level: read}]}
-      - {group: 6f1d2c3b-0000-4000-8000-000000000002, name: Design, tools: [plugin/atlas]}
-    taken:
-      - {person: bob@example.com, tools: [plugin/orders]}
+  version: 1
+  given:
+    - {person: ada@example.com, shelf: [{tool: hunting, level: read}]}
+    - {group: 6f1d2c3b-0000-4000-8000-000000000002, name: Design, tools: [plugin/atlas]}
+  taken:
+    - {person: bob@example.com, tools: [plugin/orders]}
   ```
 
-  Toolshed writes this part when `POST /v1/changes` asks, in the
-  repository the shed is reviewed in, and leaves every other byte as
-  people wrote it. What is given is a pack of that person's or that
+  Toolshed writes this file when `POST /v1/changes` asks, in the
+  repository the shed is reviewed in, and nobody else writes it. A
+  repository that checks every landing lets this one file through. What is given is a pack of that person's or that
   group's alone. What is taken comes out of every pack their sessions
-  hold. A take first undoes a give, and a give undoes a take, so the part
+  hold. A take first undoes a give, and a give undoes a take, so the file
   holds only what differs from the packs. A laptop's installer hands out
   whole packs by directory group: a group can be given a tool there, one
   person cannot, and a take leaves the laptop's copy and says so.
 
 `toolshed shed check <file>` names every issue in a shed file, and in the
-pins file it names, at once.
+files it names, at once.
 
 ## Run it
 
@@ -265,11 +265,11 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `DATABASE_AUTH` | `password` (the default), or `azure` to sign in as the pod's workload identity. |
 | `TOOLSHED_DIRECTORY` | Where rings' groups are read for sessions, sandboxes, and the machines that report: `entra`, as the pod's workload identity, which holds Graph's `User.Read.All` and `GroupMember.Read.All`. Empty reads none. |
 | `PUBLIC_URL` | The hub's origin. The device door checks each post's audience against it. |
-| `TOOLSHED_SHED_FILE` | The shed file, and the pins file it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to either; a change that does not parse keeps the last good shed. |
+| `TOOLSHED_SHED_FILE` | The shed file, and the pins file it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to any of them; a change that does not parse keeps the last good shed. |
 | `TOOLSHED_REPO` | The repository the shed is reviewed in: `github:<owner>/<repo>` or `gitlab:<host>/<path>`. With it, an admin token may give and take tools. Empty only reads. |
-| `TOOLSHED_REPO_BRANCH`, `TOOLSHED_REPO_PATH` | The branch, `main` when empty, and the shed file's path there. |
+| `TOOLSHED_REPO_BRANCH`, `TOOLSHED_REPO_PATH` | The branch, `main` when empty, and the grants file's path there. |
 | `TOOLSHED_REPO_TOKEN` | A token that may write that repository. Also `TOOLSHED_REPO_TOKEN_FILE`. |
-| `TOOLSHED_REPO_APP_ID`, `TOOLSHED_REPO_APP_INSTALLATION`, `TOOLSHED_REPO_APP_KEY` | A GitHub App in place of a token: its id, its installation, and its private key, which also takes `_FILE`. Grant it Single file, read and write, for the shed file and its pins file, and it can write nothing else. |
+| `TOOLSHED_REPO_APP_ID`, `TOOLSHED_REPO_APP_INSTALLATION`, `TOOLSHED_REPO_APP_KEY` | A GitHub App in place of a token: its id, its installation, and its private key, which also takes `_FILE`. Grant it Single file, read and write, for the grants file, and it can write nothing else. |
 | `TOOLSHED_TOKENS` | One `<name>:<role>:<sha256>` a line, from `toolshed token`. Also `TOOLSHED_TOKENS_FILE`. |
 | `DEVICE_CA_FILE` | The estate's device authority, PEM. Empty turns the device door off. |
 | `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |

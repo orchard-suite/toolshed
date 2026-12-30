@@ -23,7 +23,7 @@ in the estate's Vantage hub) from its first commit.
 | `internal/machines` | The domain: the store (the only code that writes its tables), routes, and agent tools. |
 | `internal/tender` | Tender's ask and post, behind platformkit's device door. |
 | `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
-| `internal/ports/forge` | The repository port: the shed file where people review it, on GitHub or GitLab, for the one part Toolshed writes (`grants`). |
+| `internal/ports/forge` | The repository port, on GitHub or GitLab: the grants file beside the shed, the one file Toolshed writes. |
 | `internal/ports/cosign` | The signature port: whether a release carries its signer's keyless signature, asked of the `cosign` command. |
 | `internal/render/intune` | The Intune renderer (ORC-0078): the objects a shed's laptop packs need, the scripts they carry (`scripts/`), and apply over Microsoft Graph. |
 | `internal/azure` | Signing in as the pod's workload identity. |
