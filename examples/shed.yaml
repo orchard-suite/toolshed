@@ -29,7 +29,10 @@ tools:
     kind: plugin
     marketplace: acme
     source: github.com/acme/orders
+    # Who signs its releases, and where one is published. `toolshed shed
+    # verify` admits the version only when that signature is there.
     signer: https://github.com/acme/orders/.github/workflows/build.yml@refs/heads/main
+    artifact: ghcr.io/acme/orders:plugin-{version}
     version: 1.2.0
   - name: catalog
     kind: mcp_server

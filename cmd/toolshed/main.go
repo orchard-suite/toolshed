@@ -15,6 +15,7 @@ import (
 
 	"github.com/orchard-suite/toolshed/internal/app"
 	"github.com/orchard-suite/toolshed/internal/gate"
+	"github.com/orchard-suite/toolshed/internal/ports/cosign"
 	"github.com/orchard-suite/toolshed/internal/shed"
 )
 
@@ -28,6 +29,8 @@ const usage = `toolshed <command>
   token <name> <role>       make a service token (role viewer or admin) and
                             the TOOLSHED_TOKENS line that admits it
   shed check <file>         check a shed file, naming every issue
+  shed verify <file>        check the signature of every admitted release
+                            whose tool names its signer; needs cosign
   intune plan <file>        say what Intune would change to hold the
                             shed's laptop packs, and change nothing
   intune apply <file>       make Intune hold them (ORC-0078); signs in
@@ -61,11 +64,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "token, shown once: %s\nadd to TOOLSHED_TOKENS: %s\n", token, line)
 		return 0
 	case "shed":
-		if len(args) != 3 || args[1] != "check" {
-			fmt.Fprint(stderr, usage)
-			return 2
+		if len(args) == 3 && args[1] == "check" {
+			return checkShed(args[2], stdout, stderr)
 		}
-		return checkShed(args[2], stdout, stderr)
+		if len(args) == 3 && args[1] == "verify" {
+			return verifyShed(args[2], cosign.Command{}, stdout, stderr)
+		}
+		fmt.Fprint(stderr, usage)
+		return 2
 	case "intune":
 		if len(args) != 3 || (args[1] != "plan" && args[1] != "apply") {
 			fmt.Fprint(stderr, usage)
@@ -86,6 +92,28 @@ func checkShed(path string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "%s: %d tools, %d packs, %d marketplaces, %s\n", path, len(s.Tools), len(s.Packs), len(s.Marketplaces), s.Digest)
 	return 0
+}
+
+// verifyShed checks the signature of every admitted release whose tool
+// names its signer. It fails when any is not proven.
+func verifyShed(path string, v shed.Verifier, stdout, stderr io.Writer) int {
+	s := loadShed(path, stderr)
+	if s == nil {
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	status, proofs := 0, s.Prove(ctx, v)
+	for _, p := range proofs {
+		if p.Err != nil {
+			status = 1
+			fmt.Fprintf(stderr, "refused  %s %s: %v\n", p.Tool.ID(), p.Tool.Version, p.Err)
+			continue
+		}
+		fmt.Fprintf(stdout, "admitted %s %s: %s, signed by %s\n", p.Tool.ID(), p.Tool.Version, p.Digest, p.Release.Signer)
+	}
+	fmt.Fprintf(stdout, "%s: %d of %d tools name a signer\n", path, len(proofs), len(s.Tools))
+	return status
 }
 
 // loadShed reads and checks a shed file and its pins file, naming every

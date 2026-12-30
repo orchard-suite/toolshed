@@ -63,6 +63,13 @@ features:
     api: ["GET /v1/shed"]
     tools: [toolshed_shed]
     commands: [toolshed shed check]
+- id: release-proof
+  title: Who signed what the shed admits
+  domain: shed
+  status: released
+  since: 0.0.21
+  surfaces:
+    commands: [toolshed shed verify]
 - id: service
   title: Running Toolshed
   domain: operating

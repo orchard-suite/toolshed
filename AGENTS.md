@@ -14,7 +14,7 @@ in the estate's Vantage hub) from its first commit.
 
 | Path | Holds |
 | --- | --- |
-| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `version`. Wiring only. |
+| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `shed verify`, `intune`, `version`. Wiring only. |
 | `internal/app` | Settings, checked at start, and the wiring of the modules and the machine door. |
 | `internal/api` | The error body, request ids, the access log, cursors, and the route declarations `openapi.yaml` is generated from. |
 | `internal/gate` | Service tokens on the machine door. |
@@ -23,6 +23,7 @@ in the estate's Vantage hub) from its first commit.
 | `internal/machines` | The domain: the store (the only code that writes its tables), routes, and agent tools. |
 | `internal/tender` | Tender's ask and post, behind platformkit's device door. |
 | `internal/ports/shedfile` | The shed port: a file the estate mounts, or one in memory. |
+| `internal/ports/cosign` | The signature port: whether a release carries its signer's keyless signature, asked of the `cosign` command. |
 | `internal/render/intune` | The Intune renderer (ORC-0078): the objects a shed's laptop packs need, the scripts they carry (`scripts/`), and apply over Microsoft Graph. |
 | `internal/azure` | Signing in as the pod's workload identity. |
 | `internal/ports/entra` | The directory port: which of a ring's groups a person is in, from Entra over Graph. |
