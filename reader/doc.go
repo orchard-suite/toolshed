@@ -6,11 +6,11 @@
 // posts what it reads to Toolshed, which sets it against the machine's
 // packs.
 //
-// The reader only reads; keep, beside it, changes a machine. It needs nothing beyond the standard library, and it
-// runs a command line only to ask its version. A report holds names,
-// versions, digests, hosts, and the machine's host name. Never a path, a command's arguments, an
-// environment value, a header, a URL's path or query, or a file's
-// contents.
+// The reader only reads; keep, beside it, changes a machine. It needs
+// nothing beyond the standard library, and it runs a command line only to
+// ask its version. A report holds names, versions, digests, hosts, and the
+// machine's host name. Never a path, a command's arguments, an environment
+// value, a header, a URL's path or query, or a file's contents.
 package reader
 
 // Name is the reader's name, in Tender's settings and in the address a
