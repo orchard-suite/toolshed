@@ -25,6 +25,10 @@ func (m *Machines) Routes(g *gate.Gate) []api.Route {
 		{Method: "GET", Path: "/v1/people/{person}/packs", Role: gate.Viewer, Summary: "The packs one person holds on one kind of machine, each with its tools and shelf tools: what a hosted session loads as it starts",
 			Query:  []api.Param{{Name: "target", Description: "laptop, host, sandbox, or session; session when absent"}},
 			Answer: "The person's packs", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.personPacks))},
+		{Method: "POST", Path: "/v1/holdings", Role: gate.Viewer, Summary: "What each of many people holds on a laptop and in a session, and the packs that name each group. The body is people, email addresses, and groups, directory ids",
+			Answer: "Each person's packs, by name, and what was taken from them", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.holdings))},
+		{Method: "POST", Path: "/v1/changes", Role: gate.Admin, Summary: "Give tools to people and groups, or take them. The body is changes, each a person or a group, a tool or a shelf tool, and give, and why",
+			Answer: "Whether the shed changed, the commit's page, and what stays on a computer", Handler: g.Need(gate.Admin, http.HandlerFunc(m.changes))},
 		{Method: "GET", Path: "/v1/shed", Role: gate.Viewer, Summary: "The shed in effect: marketplaces, admitted tools, and packs",
 			Answer: "The shed", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.shed))},
 	}
