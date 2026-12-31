@@ -94,8 +94,15 @@ func TestKeepScriptMac(t *testing.T) {
 	put("#!/bin/sh\n", "bin", "drafts")
 	me := os.Getenv("USER")
 	env := []string{"TOOLSHED_STATE=" + at("state"), "TOOLSHED_SETTINGS=" + at("settings"), "TOOLSHED_MANAGED=" + at("managed"), "TOOLSHED_KEPTBIN=" + at("kept"), "TOOLSHED_PATHS=" + at("paths"), "TOOLSHED_HOME=" + at("home"), "TOOLSHED_PERSON=" + me}
-	text := strings.NewReplacer("PILOT", pilot, "BROKER", broker).Replace(keptShed("alone", "    keeper: orders\n", "    keeper: orders\n    macBin: "+at("bin")+"\n"))
-	path := script(t, text, "Toolshed | Kept by Tender | pilot (macOS)", srv.URL)
+	scriptOf := func(mode string) string {
+		text := strings.NewReplacer("PILOT", pilot, "BROKER", broker).Replace(keptShed(mode, "    keeper: orders\n", "    keeper: orders\n    macBin: "+at("bin")+"\n"))
+		return script(t, text, "Toolshed | Kept by Tender | pilot (macOS)", srv.URL)
+	}
+	run(t, scriptOf("beside"), env...)
+	if b, _ := os.ReadFile(at("managed", "toolshed-start.json")); string(b) != "{}\n" || !exists("bin", "claude-policy") {
+		t.Errorf("beside the packs' profile, no setting names a helper that is not in use: %q", b)
+	}
+	path := scriptOf("alone")
 
 	mute := exec.Command(macBash(), path)
 	mute.Env = append(append(os.Environ(), env...), "MUTE=1")

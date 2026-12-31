@@ -368,12 +368,14 @@ ring lists.
 
 - Without `keep`, the packs install everything.
 - `keep: beside` has Tender keep the tools too, while the packs go on.
-  Nothing a person has changes. A machine is ready once its Tender has kept
-  its tools.
+  Nothing a person has changes, and Claude Code still loads the packs'
+  plugins: it reads a Mac's profile and a Windows machine's policy before
+  anything else. A machine is ready once its Tender has kept its tools.
 - `keep: alone` takes the packs off those laptops. Intune then keeps only
   Tender and the settings Claude Code starts with. What the packs installed
   goes from a machine once Tender has kept that machine's tools, and not
-  before.
+  before. Claude Code loads its plugins from Tender from here on, so try
+  this on one person's ring first.
 
 A ring may be `alone` only when every ring before it is, since a person in
 two rings gets the first. To go back, set `beside`: the packs and the policy

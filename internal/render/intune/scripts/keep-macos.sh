@@ -33,13 +33,16 @@ if ! cmp -s "$BIN/$KEEPER" "$HELPER"; then
   fi
 fi
 settle "$(printf %s "$POLICY" | base64 -D)" "$MANAGED/toolshed.json" || status=1
+# Beside the packs, their profile wins over these files, so naming the
+# helper here would tell whoever reads them that it is in use.
+start='{}'
 if said=$("$HELPER" 2>/dev/null) && [ -n "$said" ]; then
-  settle "$(printf %s "$STARTER" | base64 -D)" "$MANAGED/toolshed-start.json" || status=1
+  if [ "$ALONE" = yes ]; then start=$(printf %s "$STARTER" | base64 -D); fi
 else
-  settle '{}' "$MANAGED/toolshed-start.json"
   echo "toolshed: $HELPER does not answer, so Claude Code starts without it"
   status=1
 fi
+settle "$start" "$MANAGED/toolshed-start.json" || status=1
 
 # Once the keeper has kept this person's tools, this script takes over
 # what the packs installed, and below it removes what it does not list.
