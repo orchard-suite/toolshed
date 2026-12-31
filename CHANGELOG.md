@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.36](https://github.com/orchard-suite/toolshed/compare/v0.0.35...v0.0.36) (2026-12-31)
+
+### Features
+
+* **toolshed:** give a ring values that differ by system ([ed6bf2c](https://github.com/orchard-suite/toolshed/commit/ed6bf2c626094783254942c2b15338229738add3))
+
 ## [0.0.35](https://github.com/orchard-suite/toolshed/compare/v0.0.34...v0.0.35) (2026-12-31)
 
 ### Bug Fixes
