@@ -72,9 +72,9 @@ func policies(s *shed.Shed, in shed.Intune, laptops []string) ([]Object, error) 
 // policy is a ring's Claude Code policy as a macOS profile and a Windows
 // remediation, a Codex config's macOS profile when it has one, and what
 // Tender needs to keep the ring's laptops when it does. The Windows
-// remediation keeps both harnesses: it writes the Codex config into each
-// person's profile, or removes the one it wrote. The base is a ring with
-// no name.
+// remediation keeps both harnesses. In a shed whose rings name a Codex
+// config it writes the ring's for the whole machine, or removes the one it
+// wrote. The base is a ring with no name.
 func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, exclude []string) ([]Object, error) {
 	groups := unique(r.Groups)
 	mac := r.SettingsOn(shed.Mac, Settings(s, in, shed.Mac))
@@ -103,9 +103,22 @@ func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, exclude []string)
 	}
 	vars := map[string]string{
 		"SETTINGS": base64.StdEncoding.EncodeToString(js),
-		"CODEX":    base64.StdEncoding.EncodeToString([]byte(windowsCodex)),
+		"CODEX":    "",
 		"HELPER":   "",
 		"STARTED":  "",
+	}
+	if in.NamesWindowsCodex() {
+		required, err := shed.CodexRequired(windowsCodex)
+		if err != nil {
+			return nil, fmt.Errorf("codex: %w", err)
+		}
+		more, err := scripts.ReadFile("scripts/codex-windows.ps1")
+		if err != nil {
+			return nil, err
+		}
+		vars["KEEP"] = string(more)
+		vars["DEFAULTS"] = base64.StdEncoding.EncodeToString([]byte(windowsCodex))
+		vars["REQUIRED"] = base64.StdEncoding.EncodeToString([]byte(required))
 	}
 	var out []Object
 	if r.Keep == shed.Alone {

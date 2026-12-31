@@ -53,6 +53,7 @@ foreach ($P in $Profiles) {
   }
 }
 
+#KEEP
 if (-not $Wrong) { Write-Output 'toolshed: managed settings current'; exit 0 }
 if ($Mode -ne 'fix') { Write-Output "toolshed: $($Wrong -join '; ')"; exit 1 }
 Write-Output "toolshed: managed settings written; they were: $($Wrong -join '; ')"

@@ -222,7 +222,7 @@ one of everything.
         apiKeyHelper: /usr/local/bin/gateway-token token https://gateway.example.com
       windowsSettings:              # on Windows alone
         apiKeyHelper: '"C:\Program Files\Toolshed\bin\gateway-token.exe" token https://gateway.example.com'
-      codex:                        # Codex managed config: a map, or a TOML document as a string
+      codex:                        # Codex config: a map, or a TOML document as a string
         model_provider: gateway
         model_providers:
           gateway:
@@ -273,18 +273,37 @@ one of everything.
   remediation is layered the same way. A group in two rings is refused.
 
   A ring's `codex` is rendered as a `com.openai.codex` profile with
-  `config_toml_base64` on a Mac, layered like the policy. On Windows,
-  Codex reads its managed config from each person's
-  `.codex\managed_config.toml`, so the ring's policy remediation writes it
-  into every profile on the machine (like the machine-wide Claude Code
-  policy, it reaches whoever signs in there), marked as Toolshed's, and the base
-  remediation removes a file it marked when a person leaves the ring. It
-  leaves a file anyone else wrote, and a profile that moved `CODEX_HOME`
-  is not reached. Codex 0.149.0 and later no longer read this file on
-  Windows and say so at start, so there a ring's Codex config reaches only
-  an older Codex. Dropping a ring deletes its objects and the base's
-  exclusions on the next apply. `toolshed intune plan` shows each
-  object's groups and the groups it is kept from.
+  `config_toml_base64` on a Mac, layered like the policy. On Windows, the
+  ring's policy remediation writes the two files Codex reads for the whole
+  machine, in `%ProgramData%\OpenAI\Codex`, so they reach whoever signs in
+  there:
+
+  - `requirements.toml` holds `model_provider` and `model_providers`, the
+    only parts of a ring's config it is given. Codex 0.156.0 and later put
+    them above a person's own config and the command line, so the provider,
+    its address, and its auth command are enforced. A ring that defines a
+    provider and picks none enforces the definition, not the choice.
+  - `config.toml` holds the whole config, as defaults: a person's own config
+    outranks it. Every other setting is a default on Windows, and so is
+    the provider for a Codex older than 0.156.0.
+
+  Both carry Toolshed's mark. Detection compares each with what the ring
+  wants, and the base remediation removes them when a person leaves the
+  ring. A file there that Toolshed did not write is left as it is: detection
+  and remediation then fail and name it, and all else is still written. They
+  fail too when the machine's policy (`RequirementsPath`) sends Codex to
+  another requirements file. The `.codex\managed_config.toml` that earlier
+  releases wrote in each profile, which Codex 0.149.0 and later do not read
+  on Windows, is removed where it carries the mark.
+
+  To take Codex's config off for good, leave `codex: {}` on one ring until
+  every Windows laptop has run its remediation, then drop it. A shed that
+  never says `codex` leaves Codex's machine files alone, so dropping the
+  last one at once leaves them behind.
+
+  Dropping a ring deletes its objects and the base's exclusions on the
+  next apply. `toolshed intune plan` shows each object's groups and the
+  groups it is kept from.
 
 - **Pins** keep the versions apart from the review. A shed may name
   `pins: pins.yaml`, a file beside it that holds each tool's version or

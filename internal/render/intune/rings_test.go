@@ -3,11 +3,7 @@ package intune
 import (
 	"context"
 	"encoding/base64"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -190,80 +186,10 @@ func TestDroppingARingRemovesItsObjectsAndExclusions(t *testing.T) {
 const policyStandIns = `function Get-CimInstance { param($ClassName)
   @([pscustomobject]@{ Special = $false; LocalPath = $env:HOME_A }, [pscustomobject]@{ Special = $false; LocalPath = $env:HOME_B }, [pscustomobject]@{ Special = $true; LocalPath = $env:HOME_S }) }
 function Get-ItemProperty { param($Path, $Name, $ErrorAction)
+  if ($Name -eq 'RequirementsPath') { return [pscustomobject]@{ RequirementsPath = $env:ELSEWHERE } }
   if (Test-Path -LiteralPath $env:REG) { [pscustomobject]@{ Settings = [IO.File]::ReadAllText($env:REG) } } }
 function Set-ItemProperty { param($Path, $Name, $Value, $Type) [IO.File]::WriteAllText($env:REG, $Value) }
 function New-Item { param([switch]$Force, $ItemType, $Path)
   if ($Path -like 'HKLM:*') { return }
   Microsoft.PowerShell.Management\New-Item -Force:$Force -ItemType $ItemType -Path $Path }
 `
-
-func TestWindowsPolicyKeepsCodex(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("pwsh"); err != nil || runtime.GOOS == "windows" {
-		t.Skip("needs pwsh off Windows")
-	}
-	got := byName(ringed(t, ringsText))
-	dir := t.TempDir()
-	homes := map[string]string{}
-	for _, h := range []string{"HOME_A", "HOME_B", "HOME_S"} {
-		homes[h] = filepath.Join(dir, strings.ToLower(h))
-		os.MkdirAll(homes[h], 0o755)
-	}
-	reg := filepath.Join(dir, "policy")
-	run := func(object, field string) (string, int) {
-		t.Helper()
-		path := filepath.Join(dir, "policy.ps1")
-		os.WriteFile(path, []byte(policyStandIns+content(t, got[object], field)), 0o644)
-		cmd := exec.Command("pwsh", "-NoProfile", "-File", path)
-		cmd.Env = append(os.Environ(), "REG="+reg, "HOME_A="+homes["HOME_A"], "HOME_B="+homes["HOME_B"], "HOME_S="+homes["HOME_S"])
-		out, err := cmd.CombinedOutput()
-		if exit, ok := err.(*exec.ExitError); ok {
-			return string(out), exit.ExitCode()
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		return string(out), 0
-	}
-	file := func(h string) string { return filepath.Join(homes[h], ".codex", "managed_config.toml") }
-
-	ring := "Toolshed | Claude Code policy | pilot (Windows)"
-	if out, code := run(ring, "detectionScriptContent"); code != 1 || !strings.Contains(out, "Codex config for home_a missing") {
-		t.Fatalf("detection names what is missing, got %d %s", code, out)
-	}
-	if out, code := run(ring, "remediationScriptContent"); code != 0 {
-		t.Fatalf("remediation: %d %s", code, out)
-	}
-	a, err := os.ReadFile(file("HOME_A"))
-	if err != nil || !strings.HasPrefix(string(a), "# Written by Toolshed") || !strings.Contains(string(a), `model_provider = "broker"`) {
-		t.Fatalf("the person's Codex config is written with Toolshed's mark: %q %v", a, err)
-	}
-	if _, err := os.Stat(file("HOME_S")); err == nil {
-		t.Error("a system profile gets no Codex config")
-	}
-	if s, _ := os.ReadFile(reg); !strings.Contains(string(s), `"apiKeyHelper":"/usr/local/bin/broker-token"`) {
-		t.Errorf("the ring's Claude Code policy is written: %s", s)
-	}
-	if out, code := run(ring, "detectionScriptContent"); code != 0 {
-		t.Errorf("after remediation, detection finds it current, got %d %s", code, out)
-	}
-
-	// The person leaves the ring: the base removes the config it wrote,
-	// and leaves one the person wrote themself.
-	os.WriteFile(file("HOME_B"), []byte("model = \"mine\"\n"), 0o644)
-	base := "Toolshed | Claude Code policy (Windows)"
-	if out, code := run(base, "remediationScriptContent"); code != 0 {
-		t.Fatalf("base remediation: %d %s", code, out)
-	}
-	if _, err := os.Stat(file("HOME_A")); err == nil {
-		t.Error("the base leaves the Codex config Toolshed wrote")
-	}
-	if b, _ := os.ReadFile(file("HOME_B")); string(b) != "model = \"mine\"\n" {
-		t.Errorf("the base touched a config it did not write: %q", b)
-	}
-	if s, _ := os.ReadFile(reg); strings.Contains(string(s), "apiKeyHelper") {
-		t.Errorf("the base policy replaces the ring's: %s", s)
-	}
-	if out, code := run(base, "detectionScriptContent"); code != 0 {
-		t.Errorf("the base is current after its remediation, got %d %s", code, out)
-	}
-}

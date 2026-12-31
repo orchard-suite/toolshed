@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -60,6 +61,28 @@ func (r SettingsRing) CodexOn(s System) (string, error) {
 		return "", err
 	}
 	return codexTOML(mergeTables(base, add))
+}
+
+// NamesWindowsCodex is whether any settings ring says anything of Codex on
+// Windows, an empty config too: that one takes away what was written.
+func (i Intune) NamesWindowsCodex() bool {
+	return slices.ContainsFunc(i.SettingsRings, func(r SettingsRing) bool { return r.Codex != nil || r.WindowsCodex != nil })
+}
+
+// CodexRequired is the part of a Codex config that its requirements.toml
+// takes and holds a person to: the model provider, and the definitions.
+func CodexRequired(doc string) (string, error) {
+	all, err := codexTables(doc)
+	if err != nil {
+		return "", err
+	}
+	required := map[string]any{}
+	for _, k := range []string{"model_provider", "model_providers"} {
+		if v, ok := all[k]; ok {
+			required[k] = v
+		}
+	}
+	return codexTOML(required)
 }
 
 func mergeTables(base, add map[string]any) map[string]any {
