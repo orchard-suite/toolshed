@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.29](https://github.com/orchard-suite/toolshed/compare/v0.0.28...v0.0.29) (2026-12-31)
+
+### Features
+
+* **toolshed:** hand out layers with the tools ([262ff33](https://github.com/orchard-suite/toolshed/commit/262ff33b183760c9fccce76b633ef675ac23e5bb))
+
 ## [0.0.28](https://github.com/orchard-suite/toolshed/compare/v0.0.27...v0.0.28) (2026-12-30)
 
 ### Bug Fixes
