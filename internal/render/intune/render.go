@@ -264,6 +264,7 @@ func health(in shed.Intune, name, script string, groups []string) Object {
 
 // fill puts each value into a script's __NAME__ placeholders, escaped
 // for the script's quotes. A list value is already its language's list.
+// KEEP is a further script, put in whole where the first one says #KEEP.
 func fill(file string, quote func(string) string, vars map[string]string) (string, error) {
 	b, err := scripts.ReadFile("scripts/" + file)
 	if err != nil {

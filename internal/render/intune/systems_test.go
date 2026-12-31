@@ -56,7 +56,7 @@ func TestWindowsCommandSurvives(t *testing.T) {
 	o := byName(ringed(t, systemsText))["Toolshed | Claude Code policy | pilot (Windows)"]
 	os.WriteFile(path, []byte(policyStandIns+content(t, o, "remediationScriptContent")), 0o644)
 	cmd := exec.Command("pwsh", "-NoProfile", "-File", path)
-	cmd.Env = append(os.Environ(), "REG="+reg, "HOME_A="+dir, "HOME_B="+dir, "HOME_S="+dir)
+	cmd.Env = append(os.Environ(), "REG="+reg, "HOME_A="+dir, "HOME_B="+dir, "HOME_S="+dir, "ProgramData="+dir)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -74,10 +74,13 @@ func TestWindowsCommandSurvives(t *testing.T) {
 			}
 		} `toml:"model_providers"`
 	}
-	_, err := toml.DecodeFile(filepath.Join(dir, ".codex", "managed_config.toml"), &codex)
-	p := codex.ModelProviders["broker"]
-	if err != nil || p.Auth.Command != windowsProgram || len(p.Auth.Args) != 2 || p.BaseURL == "" {
-		t.Errorf("the Codex file holds %+v (%v)", p, err)
+	for _, name := range []string{"requirements.toml", "config.toml"} {
+		_, err := toml.DecodeFile(filepath.Join(dir, "OpenAI", "Codex", name), &codex)
+		p := codex.ModelProviders["broker"]
+		if err != nil || p.Auth.Command != windowsProgram || len(p.Auth.Args) != 2 || p.BaseURL == "" {
+			t.Errorf("Codex's %s holds %+v (%v)", name, p, err)
+		}
+		clear(codex.ModelProviders)
 	}
 }
 
