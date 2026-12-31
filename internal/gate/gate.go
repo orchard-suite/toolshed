@@ -46,8 +46,6 @@ type Token struct {
 // Gate knows the estate's tokens.
 type Gate struct {
 	tokens []Token
-	// Seen is told each check's outcome: ok, sign_in, or forbidden.
-	Seen func(ctx context.Context, outcome string)
 }
 
 // Parse reads tokens as lines or ;-separated entries of
@@ -116,26 +114,36 @@ func (g *Gate) Need(role string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t, ok := g.find(r.Header.Get("Authorization"))
 		if !ok {
-			g.seen(r.Context(), "sign_in")
-			w.Header().Set("WWW-Authenticate", `Bearer realm="toolshed"`)
-			api.Fail(w, r, http.StatusUnauthorized, api.SignIn, "Send a Toolshed token as Authorization: Bearer. An administrator makes one with toolshed token.", nil)
+			SignIn(w, r)
 			return
 		}
 		api.SetCaller(r.Context(), api.Caller{Kind: "service", Name: t.Name})
 		if !lets(t.Role, role) {
-			g.seen(r.Context(), "forbidden")
 			api.Fail(w, r, http.StatusForbidden, api.Forbidden, "This needs the "+role+" role; token "+t.Name+" holds "+t.Role+".", nil)
 			return
 		}
-		g.seen(r.Context(), "ok")
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tokenKey{}, t)))
 	})
 }
 
-func (g *Gate) seen(ctx context.Context, outcome string) {
-	if g.Seen != nil {
-		g.Seen(ctx, outcome)
-	}
+// Known lets a request through when its token is one the gate knows,
+// whatever its role.
+func (g *Gate) Known(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t, ok := g.find(r.Header.Get("Authorization"))
+		if !ok {
+			SignIn(w, r)
+			return
+		}
+		api.SetCaller(r.Context(), api.Caller{Kind: "service", Name: t.Name})
+		h.ServeHTTP(w, r)
+	})
+}
+
+// SignIn refuses a request that holds no token the gate knows.
+func SignIn(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="toolshed"`)
+	api.Fail(w, r, http.StatusUnauthorized, api.SignIn, "Send a Toolshed token as Authorization: Bearer. An administrator makes one with toolshed token.", nil)
 }
 
 func (g *Gate) find(header string) (Token, bool) {

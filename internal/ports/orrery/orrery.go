@@ -32,10 +32,11 @@ type Approvals struct {
 }
 
 type run struct {
-	ID      string `json:"id"`
-	State   string `json:"state"`
-	Summary string `json:"summary"`
-	Log     []struct {
+	ID        string `json:"id"`
+	State     string `json:"state"`
+	Summary   string `json:"summary"`
+	DecidedBy string `json:"decidedBy"`
+	Log       []struct {
 		Message string `json:"message"`
 	} `json:"log"`
 }
@@ -63,8 +64,8 @@ func (o Approvals) Ask(ctx context.Context, a machines.Ask, title string, lines 
 
 // Ended reads how the run stands.
 func (o Approvals) Ended(ctx context.Context, a machines.Ask) (machines.AskState, string, error) {
-	var r run
-	if err := o.call(ctx, http.MethodGet, "/v1/action-runs/"+url.PathEscape(a.Run)+"?for="+url.QueryEscape(a.By), nil, &r); err != nil {
+	r, err := o.read(ctx, a)
+	if err != nil {
 		return "", "", err
 	}
 	switch r.State {
@@ -76,6 +77,19 @@ func (o Approvals) Ended(ctx context.Context, a machines.Ask) (machines.AskState
 		return machines.Failed, r.said(), nil
 	}
 	return machines.Waiting, "", nil
+}
+
+// Approved reads whether the run was let go on. A run waits until somebody
+// says yes, and calls Toolshed while it runs.
+func (o Approvals) Approved(ctx context.Context, a machines.Ask) (string, bool, error) {
+	r, err := o.read(ctx, a)
+	return r.DecidedBy, err == nil && (r.State == "running" || r.State == "succeeded"), err
+}
+
+func (o Approvals) read(ctx context.Context, a machines.Ask) (run, error) {
+	var r run
+	err := o.call(ctx, http.MethodGet, "/v1/action-runs/"+url.PathEscape(a.Run)+"?for="+url.QueryEscape(a.By), nil, &r)
+	return r, err
 }
 
 // Withdraw takes the run back.

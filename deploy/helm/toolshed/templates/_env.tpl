@@ -1,6 +1,9 @@
 {{- define "toolshed.env" -}}
 - {name: PUBLIC_URL, value: {{ .Values.publicUrl | quote }}}
 - {name: LOG_LEVEL, value: {{ .Values.logLevel | quote }}}
+{{- if .Values.clientAddressHeader }}
+- {name: CLIENT_ADDRESS_HEADER, value: {{ .Values.clientAddressHeader | quote }}}
+{{- end }}
 - {name: DATABASE_AUTH, value: {{ .Values.database.auth | quote }}}
 - name: DATABASE_URL
   valueFrom: {secretKeyRef: {name: {{ required "database.existingSecret names the Secret with DATABASE_URL" .Values.database.existingSecret }}, key: DATABASE_URL}}

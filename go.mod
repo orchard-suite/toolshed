@@ -9,7 +9,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/opencontainers/go-digest v1.0.0
 	github.com/opencontainers/image-spec v1.1.1
-	github.com/orchard-suite/platformkit/v3 v3.15.0
+	github.com/orchard-suite/platformkit/v3 v3.22.0
 	github.com/orchard-suite/toolshed/reader v0.0.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0

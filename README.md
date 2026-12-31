@@ -288,7 +288,7 @@ yes. A take never waits, and it takes back a give that still does.
 A second yes is a run of an action in the estate's Orrery, asked for in
 the name of whoever pressed. Its inputs are `ask`, `what`, `changes`,
 `reason`, and `why`. On a yes the action calls Toolshed, which makes the
-change once; a no is read from the run within a minute. A give taken back
+change once, after it reads from the run that somebody did say yes; a no is read from the run within a minute. A give taken back
 before its yes withdraws the run, which needs Orrery 3.110.2 or newer.
 
 Orrery judges the person who pressed, never Toolshed's key: the action's
@@ -425,6 +425,7 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `DEVICE_ID_FROM`, `DEVICE_PERSON_FROM` | Where the door reads a device's id and person from its certificate. |
 | `TOOLSHED_REPORT_EVERY_MINUTES` | How often a device is asked to report. 60 by default. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where traces and metrics go. Empty sends none. |
+| `CLIENT_ADDRESS_HEADER` | The header the proxy in front writes a caller's address to, such as `Cf-Connecting-Ip`. Name one only where the proxy replaces what a caller sent. Empty takes the connection's own. |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, or `error`. |
 
 `deploy/helm/toolshed` is a chart with no estate in its values. The image

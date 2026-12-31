@@ -24,6 +24,9 @@ type Asker interface {
 	// Ended says how a run ended without the change being made: Declined
 	// or Failed, and why. Waiting is one that may still say yes.
 	Ended(ctx context.Context, a Ask) (AskState, string, error)
+	// Approved says whether a's run got its yes, read from the approvals
+	// themselves, and who gave it. By is empty when they do not say.
+	Approved(ctx context.Context, a Ask) (by string, ok bool, err error)
 	// Withdraw takes a run back that nobody should decide any more.
 	Withdraw(ctx context.Context, a Ask) error
 }
@@ -48,6 +51,9 @@ var ErrNoAsker = errors.New("it needs a second yes, and this Toolshed was given 
 
 // ErrOver is an answer to an ask that no longer waits.
 var ErrOver = errors.New("this no longer waits")
+
+// ErrNoYes is an ask said to have its yes, whose approvals gave none.
+var ErrNoYes = errors.New("the approvals say nobody has said yes to this")
 
 // Change gives and takes tools in the name of by. What an administrator's
 // press may do holds at once, for every session and every machine Tender
@@ -172,7 +178,8 @@ func sameTool(a, b shed.Change) bool {
 
 func subject(c shed.Change) string { return strings.ToLower(c.Person + "|" + c.Group) }
 
-// Accept makes the changes of an ask that got its yes, once.
+// Accept makes the changes of an ask that got its yes, once. It takes no
+// caller's word for the yes: the approvals say whether they gave one.
 func (m *Machines) Accept(ctx context.Context, id, by string) (Ask, error) {
 	found, err := readAsks(ctx, m.Store.db, `WHERE id = $1`, id)
 	if err != nil {
@@ -180,6 +187,20 @@ func (m *Machines) Accept(ctx context.Context, id, by string) (Ask, error) {
 	}
 	if len(found) == 0 {
 		return Ask{}, ErrNotFound
+	}
+	if found[0].State == Waiting {
+		if m.Asker == nil || found[0].Run == "" {
+			return Ask{}, fmt.Errorf("%w: nobody was asked", ErrNoYes)
+		}
+		who, ok, err := m.Asker.Approved(ctx, found[0])
+		if err != nil {
+			return Ask{}, err
+		}
+		if !ok {
+			m.Log.WarnContext(ctx, "ask.accept.refused", "component", "machines", "ask", id, "run", found[0].Run)
+			return Ask{}, ErrNoYes
+		}
+		by = cmp.Or(who, by)
 	}
 	s := m.Sheds.Current()
 	in, err := m.groupsOf(ctx, s, found[0].Changes)
