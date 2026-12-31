@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.35](https://github.com/orchard-suite/toolshed/compare/v0.0.34...v0.0.35) (2026-12-31)
+
+### Bug Fixes
+
+* **toolshed:** take the newest security patches ([bf8ad09](https://github.com/orchard-suite/toolshed/commit/bf8ad09eada00e8f5469892cc722a21a084fdcc4))
+
 ## [0.0.34](https://github.com/orchard-suite/toolshed/compare/v0.0.33...v0.0.34) (2026-12-31)
 
 ### Features
