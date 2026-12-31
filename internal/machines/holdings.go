@@ -251,7 +251,7 @@ func answer(w http.ResponseWriter, r *http.Request, err error) {
 		api.Fail(w, r, http.StatusUnprocessableEntity, api.Invalid, refused.Error()+".", nil)
 	case errors.Is(err, ErrNotFound):
 		api.Fail(w, r, http.StatusNotFound, api.NotFound, "Nothing by that id was asked.", nil)
-	case errors.Is(err, ErrOver):
+	case errors.Is(err, ErrOver), errors.Is(err, ErrNoYes):
 		api.Fail(w, r, http.StatusConflict, api.Conflict, err.Error()+".", nil)
 	default:
 		api.Fail(w, r, http.StatusBadGateway, api.Unavailable, err.Error()+".", nil)

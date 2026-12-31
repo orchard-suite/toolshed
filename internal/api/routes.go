@@ -25,7 +25,7 @@ type Param struct {
 }
 
 // Mount serves every route on mux.
-func Mount(mux *http.ServeMux, routes []Route) {
+func Mount(mux interface{ Handle(string, http.Handler) }, routes []Route) {
 	for _, r := range routes {
 		mux.Handle(r.Method+" "+r.Path, r.Handler)
 	}

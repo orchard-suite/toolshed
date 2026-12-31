@@ -41,6 +41,8 @@ type approvals struct {
 	withdrawn []string
 	fails     error
 	ended     machines.AskState
+	// yes is whether somebody said yes.
+	yes bool
 }
 
 func (a *approvals) Ask(_ context.Context, ask machines.Ask, _ string, _ []string) (string, string, error) {
@@ -49,6 +51,9 @@ func (a *approvals) Ask(_ context.Context, ask machines.Ask, _ string, _ []strin
 }
 func (a *approvals) Ended(context.Context, machines.Ask) (machines.AskState, string, error) {
 	return a.ended, "not now", nil
+}
+func (a *approvals) Approved(context.Context, machines.Ask) (string, bool, error) {
+	return "owner@example.com", a.yes, nil
 }
 func (a *approvals) Withdraw(_ context.Context, ask machines.Ask) error {
 	a.withdrawn = append(a.withdrawn, ask.ID)
@@ -151,9 +156,16 @@ func TestAGiveThatNeedsASecondYesWaitsForIt(t *testing.T) {
 	if again := h.press(t, give); again.Asked == nil || again.Asked.ID != done.Asked.ID || len(h.asker.asked) != 1 {
 		t.Errorf("the same change was asked for twice: %+v", again)
 	}
+	if _, err := h.Accept(ctx, done.Asked.ID, "owner@example.com"); !errors.Is(err, machines.ErrNoYes) {
+		t.Fatalf("accepted on a caller's word: %v", err)
+	}
+	if got := h.holds(t, "bob@example.com", ""); !slices.Equal(got, []string{"notes"}) {
+		t.Fatalf("with nobody's yes bob holds %v", got)
+	}
+	h.asker.yes = true
 	for range 2 {
-		if _, err := h.Accept(ctx, done.Asked.ID, "owner@example.com"); err != nil {
-			t.Fatal(err)
+		if a, err := h.Accept(ctx, done.Asked.ID, "somebody else"); err != nil || a.DecidedBy != "owner@example.com" {
+			t.Fatalf("%+v %v", a, err)
 		}
 	}
 	if got := h.holds(t, "bob@example.com", ""); !slices.Equal(got, []string{"notes", "orders"}) {
@@ -186,6 +198,7 @@ func TestAnAskThatEndedGivesNothing(t *testing.T) {
 		},
 	} {
 		h := open(t)
+		h.asker.yes = true
 		id := h.press(t, give).Asked.ID
 		end(t, h)
 		if _, err := h.Accept(context.Background(), id, "owner@example.com"); !errors.Is(err, machines.ErrOver) {

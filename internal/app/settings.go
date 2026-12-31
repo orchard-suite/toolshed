@@ -39,6 +39,9 @@ type Settings struct {
 	DevicePerson string
 	ReportEvery  time.Duration
 	Addr         string
+	// AddressHeader is the header the proxy in front writes a caller's
+	// address to. Empty takes the connection's own.
+	AddressHeader string
 }
 
 // Load reads the settings from getenv, naming every bad one at once. A
@@ -57,23 +60,24 @@ func Load(getenv func(string) string) (Settings, error) {
 		return getenv(name)
 	}
 	s := Settings{
-		PublicURL:    strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
-		LogLevel:     getenv("LOG_LEVEL"),
-		DatabaseURL:  secret("DATABASE_URL"),
-		DatabaseAuth: getenv("DATABASE_AUTH"),
-		Directory:    getenv("TOOLSHED_DIRECTORY"),
-		ShedFile:     getenv("TOOLSHED_SHED_FILE"),
-		Ask:          strings.TrimSuffix(getenv("TOOLSHED_ASK_URL"), "/"),
-		AskWeb:       strings.TrimSuffix(getenv("TOOLSHED_ASK_WEB"), "/"),
-		AskAction:    getenv("TOOLSHED_ASK_ACTION"),
-		AskToken:     secret("TOOLSHED_ASK_TOKEN"),
-		Tokens:       secret("TOOLSHED_TOKENS"),
-		List:         getenv("TOOLSHED_LIST"),
-		DeviceCAFile: getenv("DEVICE_CA_FILE"),
-		DeviceIDFrom: getenv("DEVICE_ID_FROM"),
-		DevicePerson: getenv("DEVICE_PERSON_FROM"),
-		ReportEvery:  time.Hour,
-		Addr:         getenv("TOOLSHED_ADDR"),
+		PublicURL:     strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
+		LogLevel:      getenv("LOG_LEVEL"),
+		DatabaseURL:   secret("DATABASE_URL"),
+		DatabaseAuth:  getenv("DATABASE_AUTH"),
+		Directory:     getenv("TOOLSHED_DIRECTORY"),
+		ShedFile:      getenv("TOOLSHED_SHED_FILE"),
+		Ask:           strings.TrimSuffix(getenv("TOOLSHED_ASK_URL"), "/"),
+		AskWeb:        strings.TrimSuffix(getenv("TOOLSHED_ASK_WEB"), "/"),
+		AskAction:     getenv("TOOLSHED_ASK_ACTION"),
+		AskToken:      secret("TOOLSHED_ASK_TOKEN"),
+		Tokens:        secret("TOOLSHED_TOKENS"),
+		List:          getenv("TOOLSHED_LIST"),
+		DeviceCAFile:  getenv("DEVICE_CA_FILE"),
+		DeviceIDFrom:  getenv("DEVICE_ID_FROM"),
+		DevicePerson:  getenv("DEVICE_PERSON_FROM"),
+		ReportEvery:   time.Hour,
+		Addr:          getenv("TOOLSHED_ADDR"),
+		AddressHeader: getenv("CLIENT_ADDRESS_HEADER"),
 	}
 	if s.Addr == "" {
 		s.Addr = ":8081"

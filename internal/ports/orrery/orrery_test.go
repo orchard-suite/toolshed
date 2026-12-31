@@ -33,7 +33,7 @@ func TestARunIsAskedForInAPersonsName(t *testing.T) {
 		default:
 			t.Errorf("%s %s", r.Method, r.URL)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "r1", "state": state, "log": []map[string]string{{"message": "not this quarter"}}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "r1", "state": state, "decidedBy": "owner@example.com", "log": []map[string]string{{"message": "not this quarter"}}})
 	}))
 	defer srv.Close()
 	o := Approvals{URL: srv.URL, Web: "https://orrery.example.com", Action: "give_tool", Token: "key"}
@@ -49,7 +49,16 @@ func TestARunIsAskedForInAPersonsName(t *testing.T) {
 			t.Errorf("%s: %s %v, want %s", in, got, err, want)
 		}
 	}
+	for in, want := range map[string]bool{"awaiting": false, "queued": false, "running": true, "succeeded": true, "declined": false, "returned": false, "cancelled": false, "failed": false, "unknown": false} {
+		state = in
+		if by, got, err := o.Approved(context.Background(), a); err != nil || got != want || by != "owner@example.com" {
+			t.Errorf("%s: a yes from %q is %v %v, want %v", in, by, got, err, want)
+		}
+	}
 	o.Token = "wrong"
+	if _, ok, err := o.Approved(context.Background(), a); ok || err == nil {
+		t.Error("approvals that do not answer were read as a yes")
+	}
 	if _, _, err := o.Ask(context.Background(), a, "", nil); err == nil {
 		t.Error("a refused ask looked sent")
 	}

@@ -13,7 +13,6 @@ import (
 // Metrics are the counters Toolshed keeps.
 type Metrics struct {
 	reports metric.Int64Counter
-	auth    metric.Int64Counter
 	shed    metric.Int64Counter
 	tools   metric.Int64Counter
 }
@@ -24,9 +23,6 @@ func New() (*Metrics, error) {
 	var err error
 	out := &Metrics{}
 	if out.reports, err = m.Int64Counter("toolshed.reports", metric.WithDescription("Machine reports by outcome: kept, older, version, invalid, failed.")); err != nil {
-		return nil, err
-	}
-	if out.auth, err = m.Int64Counter("toolshed.auth", metric.WithDescription("Sign-in checks by door and outcome.")); err != nil {
 		return nil, err
 	}
 	if out.shed, err = m.Int64Counter("toolshed.shed.rejected", metric.WithDescription("Changed shed files refused because they do not parse.")); err != nil {
@@ -41,13 +37,6 @@ func New() (*Metrics, error) {
 // Report counts a machine report's outcome.
 func (m *Metrics) Report(ctx context.Context, outcome string) {
 	m.reports.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
-}
-
-// Auth counts a sign-in check.
-func (m *Metrics) Auth(door string) func(context.Context, string) {
-	return func(ctx context.Context, outcome string) {
-		m.auth.Add(ctx, 1, metric.WithAttributes(attribute.String("door", door), attribute.String("outcome", outcome)))
-	}
 }
 
 // ShedRejected counts a refused shed file.

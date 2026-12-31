@@ -159,7 +159,7 @@ func TestALaptopMatchesWhatAnAdminGivesAndTakes(t *testing.T) {
 	if h.app.Lists, err = registry.Open(ctx, ref, time.Minute, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	h.srv.Config.Handler = h.app.Handler()
+	h.srv.Config.Handler = served(t, h.app)
 	lap := laptop{h: h, dev: h.dev}
 	home := t.TempDir()
 	k := keep.Keeper{Toolshed: lap, Keys: []*ecdsa.PublicKey{key}, Dir: filepath.Join(home, "state"), Home: home, OS: "darwin", Arch: "arm64"}

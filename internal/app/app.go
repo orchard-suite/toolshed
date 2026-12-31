@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/orchard-suite/platformkit/v3/device"
+	"github.com/orchard-suite/platformkit/v3/guard"
 	"github.com/orchard-suite/platformkit/v3/telemetry"
 
 	"github.com/orchard-suite/toolshed/internal/api"
@@ -102,7 +103,6 @@ func New(s Settings, version string, log *slog.Logger, store *machines.Store) (*
 		log.Warn("gate.closed", "component", "gate", "reason", "TOOLSHED_TOKENS holds no token, so no reader can sign in")
 	}
 	a.Gate = gate.New(tokens)
-	a.Gate.Seen = metrics.Auth("machine")
 	if s.DeviceCAFile != "" {
 		pem, err := os.ReadFile(s.DeviceCAFile)
 		if err != nil {
@@ -160,19 +160,35 @@ func (a *App) Definition() map[string]any {
 	return api.OpenAPI("Toolshed", a.Version, routes)
 }
 
-// Handler is the machine door.
-func (a *App) Handler() http.Handler {
-	mux := http.NewServeMux()
+// public is every route open to a caller nobody knows.
+var public = []guard.Door{
+	{Pattern: "GET /healthz", Why: "the cluster asks whether the process runs, and it says no more"},
+	{Pattern: "GET /readyz", Why: "the cluster asks whether it can serve, and it says no more"},
+	{Pattern: "GET /v1/openapi.json", Why: "the API's definition, which the public repository holds too"},
+}
+
+// Port is the machine door: every route shut but the public ones.
+func (a *App) Port() (*guard.Port, error) {
+	mux := guard.NewMux()
 	api.Mount(mux, a.Routes())
 	def, _ := json.Marshal(a.Definition())
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(def)
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/", a.Gate.Known(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, r, http.StatusNotFound, api.NotFound, "No route "+r.Method+" "+r.URL.Path+"; GET /v1/openapi.json lists them.", nil)
-	})
-	return telemetry.Handler(api.Serve(mux, "machine", a.Log), "machine")
+	})))
+	return guard.New(mux, guard.Config{Service: "toolshed", Kind: guard.Machines, Public: public, AddressHeader: a.Settings.AddressHeader, Refuse: func(w http.ResponseWriter, r *http.Request, _ int, _ string) { gate.SignIn(w, r) }}, a.Log)
+}
+
+// Handler is the machine door, as it is served.
+func (a *App) Handler() (http.Handler, error) {
+	port, err := a.Port()
+	if err != nil {
+		return nil, err
+	}
+	return telemetry.Handler(api.Serve(port, "machine", a.Log), "machine"), nil
 }
 
 func (a *App) mcp() http.Handler {
@@ -204,7 +220,11 @@ func (a *App) readyz(w http.ResponseWriter, r *http.Request) {
 // Serve runs the machine door until ctx ends, then drains: readyz turns
 // 503, open requests finish, and it returns.
 func (a *App) Serve(ctx context.Context) error {
-	srv := &http.Server{Addr: a.Settings.Addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	h, err := a.Handler()
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: a.Settings.Addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
 	watch, stop := context.WithCancel(ctx)
 	defer stop()
 	go a.Machines.Watch(watch)
@@ -224,7 +244,7 @@ func (a *App) Serve(ctx context.Context) error {
 	time.Sleep(drainWait)
 	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	err := srv.Shutdown(shutdown)
+	err = srv.Shutdown(shutdown)
 	a.Log.Info("serve.stopped", "component", "app")
 	return err
 }

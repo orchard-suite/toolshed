@@ -10,6 +10,9 @@ replicas: 2
 # audience against it.
 publicUrl: ""
 logLevel: info
+# CLIENT_ADDRESS_HEADER: the header the proxy in front writes a caller's
+# address to. Empty takes the connection's own.
+clientAddressHeader: ""
 
 database:
   # password: DATABASE_URL carries the password. azure: the pod signs in

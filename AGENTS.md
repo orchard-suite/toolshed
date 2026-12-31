@@ -17,7 +17,7 @@ in the estate's Vantage hub) from its first commit.
 | `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `shed chart`, `shed verify`, `intune`, `list`, `version`. Wiring only. |
 | `internal/app` | Settings, checked at start, and the wiring of the modules and the machine door. |
 | `internal/api` | The error body, request ids, the access log, cursors, and the route declarations `openapi.yaml` is generated from. |
-| `internal/gate` | Service tokens on the machine door. |
+| `internal/gate` | Service tokens on the machine door. The kit's `guard` stands in front of it: a route is shut to a caller nobody knows unless `public` in `internal/app/app.go` names it with why, and `TestEveryPortIsShut` holds that. |
 | `internal/shed` | The shed file format: parse, check, and which packs a machine holds, with what was given and taken laid on it. |
 | `internal/compare` | A report set against a shed. Pure: reads both, writes nothing. |
 | `internal/machines` | The domain: the store (the only code that writes its tables), what was given and taken and by whom, the asks that wait for a second yes, routes, and agent tools. |

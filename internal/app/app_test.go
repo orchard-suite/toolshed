@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/orchard-suite/platformkit/v3/device"
 	"github.com/orchard-suite/platformkit/v3/device/devicetest"
+	"github.com/orchard-suite/platformkit/v3/guard/guardtest"
 	"gopkg.in/yaml.v3"
 
 	"github.com/orchard-suite/toolshed/internal/gate"
@@ -84,8 +85,17 @@ func startWith(t *testing.T, shedYAML string) *harness {
 	if a.Devices, err = device.New(device.Config{Audience: srv.URL, Roots: ca.Roots, HTTP: ca.Server.Client()}, log); err != nil {
 		t.Fatal(err)
 	}
-	srv.Config.Handler = a.Handler()
+	srv.Config.Handler = served(t, a)
 	return &harness{t: t, srv: srv, app: a, token: token, dev: ca.Issue(t, devicetest.Leaf{CN: "dev-1", Email: "a@example.com", DNS: []string{"laptop-1"}})}
+}
+
+func served(t *testing.T, a *App) http.Handler {
+	t.Helper()
+	h, err := a.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }
 
 func (h *harness) device(method, body string, header ...string) *http.Response {
@@ -297,6 +307,22 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // TestDefinition holds openapi.yaml to the routes: it is generated, never
 // written by hand. TOOLSHED_WRITE_OPENAPI=1 writes it again.
+// Every route is shut to whoever nobody knows, but the few named public.
+func TestEveryPortIsShut(t *testing.T) {
+	h := start(t)
+	h.app.Lists = &registry.Lists{} // every optional route on
+	port, err := h.app.Port()
+	if err != nil {
+		t.Fatal(err)
+	}
+	guardtest.Shut(t, port)
+	h.token = ""
+	var body map[string]any
+	if code := h.get("/v1/no-such-route", &body); code != 401 || body["code"] != "sign_in" || body["requestId"] == "" {
+		t.Errorf("a refusal is not the one error body: %d %v", code, body)
+	}
+}
+
 func TestDefinition(t *testing.T) {
 	h := start(t)
 	h.app.Lists = &registry.Lists{} // an estate that keeps its machines has two routes more
