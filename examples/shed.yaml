@@ -125,7 +125,9 @@ packs:
     persona: engineer
   # A role is an entry like any other: a group, its layer, where it sits.
   # Listed before the departments, it is read before them.
+  # Its `title` is what people read for it, where its name alone is an id.
   - name: leaders
+    title: Technology leaders
     under: technology
     layer: leaders
     rings:

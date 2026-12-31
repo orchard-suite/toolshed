@@ -63,6 +63,7 @@ packs:
   - {name: support, under: chart, layer: support, rings: [{name: people, people: [help@example.com]}]}
   # A team that is any group the estate names.
   - name: payables-team
+    title: Payables
     under: finance
     layer: payables
     builders: [{name: payables-builder, template: builder}]
@@ -152,8 +153,8 @@ func TestToolsAndLayersComeFromTheSameEntries(t *testing.T) {
 	for _, l := range s.Outline() {
 		outline[l.Name] = l
 	}
-	if l := outline["payables-team"]; strings.Join(l.Above, " ") != "everyone finance" || l.Persona != "business" || l.Builders[0].Persona != "business" {
-		t.Errorf("the outline says where an entry sits and who builds for it: %+v", l)
+	if l := outline["payables-team"]; l.Title != "Payables" || strings.Join(l.Above, " ") != "everyone finance" || l.Persona != "business" || l.Builders[0].Persona != "business" {
+		t.Errorf("the outline says what people call an entry, where it sits, and who builds for it: %+v", l)
 	}
 	if l, held := outline["lead"]; held {
 		t.Errorf("one person's own pack is no part of the outline: %+v", l)

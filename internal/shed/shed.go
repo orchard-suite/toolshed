@@ -170,7 +170,10 @@ type MacService struct {
 // of machine its targets name; its layer, its persona, and its builders
 // hold wherever its people work (under.go).
 type Pack struct {
-	Name    string   `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// Title is what people read for the entry where its name is an id; empty
+	// leaves the hub to say it from the name or the unit.
+	Title   string   `yaml:"title,omitempty" json:"title,omitempty"`
 	Targets []string `yaml:"targets,omitempty" json:"targets"`
 	// Tools names admitted tools: a name, or kind/name where two kinds
 	// share it.
@@ -418,6 +421,9 @@ func (s *Shed) check() Invalid {
 			add(p+".name", "%q is listed twice", pk.Name)
 		}
 		packs[pk.Name] = true
+		if strings.TrimSpace(pk.Title) != pk.Title || strings.ContainsAny(pk.Title, "\r\n") || len(pk.Title) > 80 {
+			add(p+".title", "must be one line of 80 characters or fewer, with no space at its ends")
+		}
 		if len(pk.Targets) == 0 && len(pk.Tools)+len(pk.Shelf) > 0 {
 			add(p+".targets", "a pack with tools names the machines they are for: %s", strings.Join(Targets, ", "))
 		}

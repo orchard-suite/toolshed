@@ -163,6 +163,10 @@ one of everything.
   may hand out tools and no layer, or a layer and no tools. A layer belongs
   to one entry, so a group that needs one tool of another's names that tool
   in its own entry and gets none of the other's rules.
+- An entry may have a **`title`**: what people read for it where its name
+  is an id. The hub's admin pages call it that. Without one they say the
+  person whose own pack it is, the unit it stands for, or its name in
+  words.
 - An entry says what it sits **`under`**: another entry's name,
   `organization` (the same as leaving it out), or `chart`, which is as the
   estate's org chart has it. Whoever holds an entry holds everything it
@@ -194,7 +198,7 @@ one of everything.
   hub keeps handing layers out by pack name until the shed says.
   `GET /v1/builders/{builder}/packs` answers the same for a builder, and
   `GET /v1/entries` is the shed in outline: where each entry sits, its
-  unit, its layer, and its builders.
+  title, its unit, its layer, and its builders.
 
 - **Installers** hold what a renderer needs. `installers.intune` names
   the tenant, the prefix of every object Toolshed owns, the publisher,
