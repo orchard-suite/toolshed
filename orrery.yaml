@@ -92,7 +92,7 @@ features:
   status: released
   since: 0.0.29
   surfaces:
-    api: ["GET /v1/people/{person}/packs", "GET /v1/builders", "GET /v1/builders/{builder}/packs"]
+    api: ["GET /v1/people/{person}/packs", "GET /v1/entries", "GET /v1/builders/{builder}/packs"]
     tools: [toolshed_packs]
     commands: [toolshed shed chart]
 - id: release-proof
