@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.33](https://github.com/orchard-suite/toolshed/compare/v0.0.32...v0.0.33) (2026-12-31)
+
+### Bug Fixes
+
+* **toolshed:** name no helper beside a Mac's profile ([1d232ed](https://github.com/orchard-suite/toolshed/commit/1d232ed8fc2b42a08cb8fac3e07290ae5c0b0f2f))
+
 ## [0.0.32](https://github.com/orchard-suite/toolshed/compare/v0.0.31...v0.0.32) (2026-12-31)
 
 ### Bug Fixes
