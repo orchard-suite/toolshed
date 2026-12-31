@@ -149,20 +149,6 @@ paths:
                     description: The error body
             summary: Make the changes that waited for a second yes, which the estate's approvals call once somebody says yes. The body is by, who said it
             x-required-role: decider
-    /v1/builders:
-        get:
-            operationId: getV1Builders
-            responses:
-                "200":
-                    description: The builders, in the shed's order
-                default:
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Error'
-                    description: The error body
-            summary: 'Every builder the shed declares: its name, the entry it is declared in, the agent template it runs on, and its persona'
-            x-required-role: viewer
     /v1/builders/{builder}/packs:
         get:
             operationId: getV1BuildersBuilderPacks
@@ -202,6 +188,20 @@ paths:
                     description: The error body
             summary: Give tools to people and groups, or take them, at once. The body is changes, each a person or a group, a tool or a shelf tool, and give; by, the email address of who asks; and why
             x-required-role: admin
+    /v1/entries:
+        get:
+            operationId: getV1Entries
+            responses:
+                "200":
+                    description: The entries, in the shed's order, and layered, which is false while none names a layer
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: 'Every entry of the shed in outline: its org chart unit, every entry it sits under, its layer, the persona nearest to it, and its builders, each with the agent template it runs on and its persona'
+            x-required-role: viewer
     /v1/holdings:
         post:
             operationId: postV1Holdings

@@ -148,6 +148,16 @@ func TestToolsAndLayersComeFromTheSameEntries(t *testing.T) {
 			at = next
 		}
 	}
+	outline := map[string]Line{}
+	for _, l := range s.Outline() {
+		outline[l.Name] = l
+	}
+	if l := outline["payables-team"]; strings.Join(l.Above, " ") != "everyone finance" || l.Persona != "business" || l.Builders[0].Persona != "business" {
+		t.Errorf("the outline says where an entry sits and who builds for it: %+v", l)
+	}
+	if l, held := outline["lead"]; held {
+		t.Errorf("one person's own pack is no part of the outline: %+v", l)
+	}
 	if h := s.HandedTo("pay@example.com", map[string]bool{}); h.Entries[1].Through != "payables-team" || h.Entries[1].Above != "everyone" {
 		t.Errorf("an entry held from below says through which: %+v", h.Entries[1])
 	}
@@ -233,5 +243,15 @@ func TestALayerNobodyWroteIsRefused(t *testing.T) {
 	}
 	if again, err := beside(t, acme, string(b)); err != nil || entries(again.HandedTo("rep@example.com", map[string]bool{})) != "everyone sales field-east" {
 		t.Errorf("the chart the hub prints is one a shed reads: %v\n%s", err, b)
+	}
+}
+
+func TestAShedThatNamesNoLayerSaysSo(t *testing.T) {
+	s, err := Parse([]byte("version: 1\ntools:\n  - {name: claude, kind: cli, source: \"url:https://example.com/claude\", version: 1.0.0}\npacks:\n  - {name: platform, targets: [session], tools: [claude], rings: [{name: all}]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := s.HandedTo("dev@example.com", nil); h.Layers != nil || len(h.Entries) != 1 {
+		t.Errorf("nothing moved over yet, so the layers are unsaid, not none: %+v", h)
 	}
 }

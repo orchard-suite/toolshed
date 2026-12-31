@@ -25,8 +25,8 @@ func (m *Machines) Routes(g *gate.Gate) []api.Route {
 		{Method: "GET", Path: "/v1/people/{person}/packs", Role: gate.Viewer, Summary: "What one person holds: the packs on one kind of machine, each with its tools and shelf tools, and every entry of the shed that is theirs, broadest first, with its layers and their persona. A hosted session loads the packs as it starts, and the hub works out the stack from the layers",
 			Query:  []api.Param{{Name: "target", Description: "laptop, host, sandbox, or session; session when absent"}},
 			Answer: "The person's packs, entries, layers, and persona", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.personPacks))},
-		{Method: "GET", Path: "/v1/builders", Role: gate.Viewer, Summary: "Every builder the shed declares: its name, the entry it is declared in, the agent template it runs on, and its persona",
-			Answer: "The builders, in the shed's order", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.builders))},
+		{Method: "GET", Path: "/v1/entries", Role: gate.Viewer, Summary: "Every entry of the shed in outline: its org chart unit, every entry it sits under, its layer, the persona nearest to it, and its builders, each with the agent template it runs on and its persona",
+			Answer: "The entries, in the shed's order, and layered, which is false while none names a layer", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.entries))},
 		{Method: "GET", Path: "/v1/builders/{builder}/packs", Role: gate.Viewer, Summary: "What one builder holds, as a person's packs answer: its entry's and everything that entry sits under, and nothing of whoever starts it",
 			Query:  []api.Param{{Name: "target", Description: "laptop, host, sandbox, or session; session when absent"}},
 			Answer: "The builder's packs, entries, layers, and persona", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.builderPacks))},
@@ -131,8 +131,9 @@ func (m *Machines) builderPacks(w http.ResponseWriter, r *http.Request) {
 	answerPacks(w, r, p, err)
 }
 
-func (m *Machines) builders(w http.ResponseWriter, _ *http.Request) {
-	api.JSON(w, http.StatusOK, map[string]any{"builders": m.Builders()})
+func (m *Machines) entries(w http.ResponseWriter, _ *http.Request) {
+	s := m.Sheds.Current()
+	api.JSON(w, http.StatusOK, map[string]any{"entries": s.Outline(), "layered": s.Layered(), "shedDigest": s.Digest})
 }
 
 func answerPacks(w http.ResponseWriter, r *http.Request, p PersonPacks, err error) {

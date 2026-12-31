@@ -60,7 +60,7 @@ func (m *Machines) PacksFor(ctx context.Context, person, target string) (PersonP
 			return PersonPacks{}, err
 		}
 		out.Unread = errNoDirectory.Error()
-		out.Handed = shed.Handed{Entries: []shed.Entry{}, Layers: []string{}}
+		out.Handed = shed.Handed{Entries: []shed.Entry{}}
 		return out, nil
 	}
 	every := m.rings(s, target)
@@ -87,10 +87,6 @@ func (m *Machines) PacksForBuilder(name, target string) (PersonPacks, error) {
 	}
 	return PersonPacks{Builder: &b, Target: target, ShedDigest: s.Digest, Packs: s.HoldsBuilder(b, target), Handed: s.HandedToBuilder(b)}, nil
 }
-
-// Builders is every builder the shed declares, each with the entry it is
-// declared in.
-func (m *Machines) Builders() []shed.Declared { return m.Sheds.Current().Builders() }
 
 func targetOf(target string) (string, error) {
 	if target == "" {

@@ -314,7 +314,9 @@ type Entry struct {
 // same entries their layers and their default persona.
 type Handed struct {
 	Entries []Entry `json:"entries"`
-	// Layers are the entries' layers, in the order they are read.
+	// Layers are the entries' layers, in the order they are read. Null where
+	// no entry of the shed names one yet, so an estate that moves over keeps
+	// the layers its hub hands out by pack name until its shed says.
 	Layers []string `json:"layers"`
 	// Persona is the nearest entry's that names one; empty leaves it to the
 	// organization.
@@ -322,7 +324,10 @@ type Handed struct {
 }
 
 func (s *Shed) handed(list []Assigned) Handed {
-	h := Handed{Entries: []Entry{}, Layers: []string{}}
+	h := Handed{Entries: []Entry{}}
+	if s.Layered() {
+		h.Layers = []string{}
+	}
 	for _, a := range list {
 		pk, _ := s.Pack(a.Pack)
 		h.Entries = append(h.Entries, Entry{Assigned: a, Above: pk.Above, Layer: pk.Layer, Persona: pk.Persona})
@@ -332,6 +337,12 @@ func (s *Shed) handed(list []Assigned) Handed {
 		h.Persona = cmp.Or(pk.Persona, h.Persona)
 	}
 	return h
+}
+
+// Layered is whether the shed says who reads which layer: some entry names
+// one.
+func (s *Shed) Layered() bool {
+	return slices.ContainsFunc(s.Packs, func(pk Pack) bool { return pk.Layer != "" })
 }
 
 // HandedTo is what person is handed, whatever machine they work on. member
@@ -346,24 +357,46 @@ type Declared struct {
 	Entry string `json:"entry"`
 }
 
-// Builders is every builder of the shed, in its order, each with the
-// persona it speaks in.
-func (s *Shed) Builders() []Declared {
-	out := []Declared{}
+// Line is one entry of the shed as an outline has it: where it sits, and
+// what it hands out beside its tools, whoever holds it.
+type Line struct {
+	Name string `json:"name"`
+	// Unit is the org chart's unit it stands for.
+	Unit string `json:"unit"`
+	// Above is every entry it sits under, broadest first.
+	Above []string `json:"above"`
+	Layer string   `json:"layer,omitempty"`
+	// Persona is the nearest one named, its own or an entry's above it.
+	Persona  string    `json:"persona,omitempty"`
+	Builders []Builder `json:"builders"`
+}
+
+// Outline is every entry of the shed but one person's own, in its order.
+// The hub reads it to say what a role or a builder is handed, and which
+// builder is nearest to a department's work.
+func (s *Shed) Outline() []Line {
+	out := []Line{}
 	for _, pk := range s.Packs {
-		for _, b := range pk.Builders {
-			b.Persona = cmp.Or(b.Persona, s.handed(s.chain(pk.Name)).Persona)
-			out = append(out, Declared{Builder: b, Entry: pk.Name})
+		if pk.Person != "" {
+			continue
 		}
+		l := Line{Name: pk.Name, Unit: pk.unit(), Above: append([]string{}, s.above(pk.Name)...), Layer: pk.Layer, Persona: s.handed(s.chain(pk.Name)).Persona, Builders: []Builder{}}
+		for _, b := range pk.Builders {
+			b.Persona = cmp.Or(b.Persona, l.Persona)
+			l.Builders = append(l.Builders, b)
+		}
+		out = append(out, l)
 	}
 	return out
 }
 
-// Builder finds a builder by its name.
+// Builder finds a builder by its name, with the persona it speaks in.
 func (s *Shed) Builder(name string) (Declared, bool) {
-	for _, b := range s.Builders() {
-		if b.Name == name {
-			return b, true
+	for _, l := range s.Outline() {
+		for _, b := range l.Builders {
+			if b.Name == name {
+				return Declared{Builder: b, Entry: l.Name}, true
+			}
 		}
 	}
 	return Declared{}, false

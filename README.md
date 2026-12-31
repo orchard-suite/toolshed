@@ -190,8 +190,11 @@ one of everything.
   order, and their `persona`. A hosted session loads the packs as it
   starts, and the hub works out the stack from the layers. Where the shed
   names groups and no directory is read, `unread` says so and no layer is
-  guessed. `GET /v1/builders` lists the builders, and
-  `GET /v1/builders/{builder}/packs` answers the same for one.
+  guessed. `layers` is null while no entry of the shed names one, so a
+  hub keeps handing layers out by pack name until the shed says.
+  `GET /v1/builders/{builder}/packs` answers the same for a builder, and
+  `GET /v1/entries` is the shed in outline: where each entry sits, its
+  unit, its layer, and its builders.
 
 - **Installers** hold what a renderer needs. `installers.intune` names
   the tenant, the prefix of every object Toolshed owns, the publisher,
