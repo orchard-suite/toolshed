@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.30](https://github.com/orchard-suite/toolshed/compare/v0.0.29...v0.0.30) (2026-12-31)
+
+### Features
+
+* **toolshed:** outline the shed for the hub ([6203c3e](https://github.com/orchard-suite/toolshed/commit/6203c3ee3306eab7e9d904e54a986e7587a4db09))
+
 ## [0.0.29](https://github.com/orchard-suite/toolshed/compare/v0.0.28...v0.0.29) (2026-12-31)
 
 ### Features
