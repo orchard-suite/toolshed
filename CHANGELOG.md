@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.37](https://github.com/orchard-suite/toolshed/compare/v0.0.36...v0.0.37) (2026-12-31)
+
+### Bug Fixes
+
+* **toolshed:** write codex files windows reads ([92971d6](https://github.com/orchard-suite/toolshed/commit/92971d6b929c52750d6139ce75512305ab43ffd3))
+
 ## [0.0.36](https://github.com/orchard-suite/toolshed/compare/v0.0.35...v0.0.36) (2026-12-31)
 
 ### Features
