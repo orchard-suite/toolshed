@@ -288,13 +288,19 @@ yes. A take never waits, and it takes back a give that still does.
 A second yes is a run of an action in the estate's Orrery, asked for in
 the name of whoever pressed. Its inputs are `ask`, `what`, `changes`,
 `reason`, and `why`. On a yes the action calls Toolshed, which makes the
-change once; a no is read from the run within a minute.
+change once; a no is read from the run within a minute. A give taken back
+before its yes withdraws the run, which needs Orrery 3.110.2 or newer.
+
+Orrery judges the person who pressed, never Toolshed's key: the action's
+`access` names whoever may press Give in the hub. One it does not name gets
+no ask, and is told so.
 
 ```yaml
 - id: give_tool
   title: Give a tool
   approval: true
   form: false
+  access: { audiences: [platform] }   # who may press Give
   inputs:
     ask: { type: string, required: true }
     what: { type: string, required: true, title: What it does }
