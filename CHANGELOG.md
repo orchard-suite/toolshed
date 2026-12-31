@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.38](https://github.com/orchard-suite/toolshed/compare/v0.0.37...v0.0.38) (2026-12-31)
+
+### Features
+
+* **toolshed:** give an entry a title people read ([60faee0](https://github.com/orchard-suite/toolshed/commit/60faee0957179236d5153bd5cfbb2098a373e7d8))
+
 ## [0.0.37](https://github.com/orchard-suite/toolshed/compare/v0.0.36...v0.0.37) (2026-12-31)
 
 ### Bug Fixes
