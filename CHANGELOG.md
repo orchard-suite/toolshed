@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.32](https://github.com/orchard-suite/toolshed/compare/v0.0.31...v0.0.32) (2026-12-31)
+
+### Bug Fixes
+
+* **toolshed:** name each pack's tools in full ([a1a5476](https://github.com/orchard-suite/toolshed/commit/a1a5476efd40032547b45da69aeb18ba53d38e3a))
+
 ## [0.0.31](https://github.com/orchard-suite/toolshed/compare/v0.0.30...v0.0.31) (2026-12-31)
 
 ### Bug Fixes
