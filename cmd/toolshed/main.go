@@ -30,7 +30,9 @@ const usage = `toolshed <command>
                             or decider) and the TOOLSHED_TOKENS line that
                             admits it
   shed check <file> [--hub <address>]
-                            check a shed file, naming every issue; with a
+                            check a shed file, naming every issue, and
+                            warning of a command a laptop's system cannot
+                            start, which fails nothing; with a
                             Vantage hub, also that it holds every layer,
                             persona, and template the file names. Reads
                             with VANTAGE_TOKEN
@@ -125,6 +127,7 @@ func checkShed(path, hub string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
+	warn(path, s, stderr)
 	fmt.Fprintf(stdout, "%s: %d tools, %d packs, %d marketplaces, %s\n", path, len(s.Tools), len(s.Packs), len(s.Marketplaces), s.Digest)
 	return 0
 }
@@ -170,6 +173,13 @@ func loadShed(path string, stderr io.Writer) *shed.Shed {
 func name(path string, inv shed.Invalid, stderr io.Writer) {
 	for _, is := range inv {
 		fmt.Fprintf(stderr, "%s: %s: %s\n", path, is.Path, is.Message)
+	}
+}
+
+// warn names what a valid shed holds that will not work on a laptop.
+func warn(path string, s *shed.Shed, stderr io.Writer) {
+	for _, is := range s.Warnings() {
+		fmt.Fprintf(stderr, "warning: %s: %s: %s\n", path, is.Path, is.Message)
 	}
 }
 

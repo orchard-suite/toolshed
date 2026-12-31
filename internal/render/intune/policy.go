@@ -17,13 +17,11 @@ const (
 	CodexMacBundle = "com.openai.codex"
 )
 
-// Settings are the Claude Code managed settings every laptop gets: the
-// estate's, and each marketplace the shed names, kept up to date.
-func Settings(s *shed.Shed, in shed.Intune) map[string]any {
-	out := map[string]any{}
-	for k, v := range in.Settings {
-		out[k] = v
-	}
+// Settings are the Claude Code managed settings every laptop on a system
+// gets: the estate's, and each marketplace the shed names, kept up to
+// date.
+func Settings(s *shed.Shed, in shed.Intune, sys shed.System) map[string]any {
+	out := in.SettingsOn(sys)
 	if len(s.Marketplaces) == 0 {
 		return out
 	}
@@ -48,25 +46,20 @@ func Settings(s *shed.Shed, in shed.Intune) map[string]any {
 // groups but those of the rings before it. A person in two rings gets
 // the first, and never two profiles for one domain.
 func policies(s *shed.Shed, in shed.Intune, laptops []string) ([]Object, error) {
-	base := Settings(s, in)
 	var out, ringed []string
 	var objs []Object
 	for _, r := range in.SettingsRings {
 		ringed = append(ringed, r.Groups...)
 	}
 	if len(laptops) > 0 {
-		o, err := policy(s, in, shed.SettingsRing{Keep: in.Keep, Groups: laptops}, base, "", unique(ringed))
+		o, err := policy(s, in, shed.SettingsRing{Keep: in.Keep, Groups: laptops}, unique(ringed))
 		if err != nil {
 			return nil, err
 		}
 		objs = append(objs, o...)
 	}
 	for _, r := range in.SettingsRings {
-		codex, err := r.CodexTOML()
-		if err != nil {
-			return nil, fmt.Errorf("settings ring %s: codex: %w", r.Name, err)
-		}
-		o, err := policy(s, in, r, shed.Layer(base, r.Settings), codex, unique(out))
+		o, err := policy(s, in, r, unique(out))
 		if err != nil {
 			return nil, fmt.Errorf("settings ring %s: %w", r.Name, err)
 		}
@@ -82,13 +75,23 @@ func policies(s *shed.Shed, in shed.Intune, laptops []string) ([]Object, error) 
 // remediation keeps both harnesses: it writes the Codex config into each
 // person's profile, or removes the one it wrote. The base is a ring with
 // no name.
-func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, settings map[string]any, codex string, exclude []string) ([]Object, error) {
+func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, exclude []string) ([]Object, error) {
 	groups := unique(r.Groups)
-	js, err := json.Marshal(settings)
+	mac := r.SettingsOn(shed.Mac, Settings(s, in, shed.Mac))
+	windows := r.SettingsOn(shed.Windows, Settings(s, in, shed.Windows))
+	macCodex, err := r.CodexOn(shed.Mac)
+	if err != nil {
+		return nil, fmt.Errorf("codex: %w", err)
+	}
+	windowsCodex, err := r.CodexOn(shed.Windows)
+	if err != nil {
+		return nil, fmt.Errorf("codex: %w", err)
+	}
+	js, err := json.Marshal(windows)
 	if err != nil {
 		return nil, err
 	}
-	keys, err := plistKeys(settings)
+	keys, err := plistKeys(mac)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +103,7 @@ func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, settings map[stri
 	}
 	vars := map[string]string{
 		"SETTINGS": base64.StdEncoding.EncodeToString(js),
-		"CODEX":    base64.StdEncoding.EncodeToString([]byte(codex)),
+		"CODEX":    base64.StdEncoding.EncodeToString([]byte(windowsCodex)),
 		"HELPER":   "",
 		"STARTED":  "",
 	}
@@ -108,7 +111,7 @@ func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, settings map[stri
 	if r.Keep == shed.Alone {
 		// A Mac's profile would win over the settings that name the
 		// helper, which the keeper's script writes on the machine itself.
-		started, err := json.Marshal(shed.Layer(settings, starter(windowsHelper(in))))
+		started, err := json.Marshal(shed.Layer(windows, starter(windowsHelper(in))))
 		if err != nil {
 			return nil, err
 		}
@@ -120,17 +123,21 @@ func policy(s *shed.Shed, in shed.Intune, r shed.SettingsRing, settings map[stri
 	if err != nil {
 		return nil, err
 	}
-	windows := health(in, name("Claude Code policy", "Windows"), ps, groups)
-	windows.Exclude = exclude
-	out = append(out, windows)
-	if codex != "" {
-		keys := "<key>config_toml_base64</key><string>" + base64.StdEncoding.EncodeToString([]byte(codex)) + "</string>"
+	fix := health(in, name("Claude Code policy", "Windows"), ps, groups)
+	fix.Exclude = exclude
+	out = append(out, fix)
+	if macCodex != "" {
+		keys := "<key>config_toml_base64</key><string>" + base64.StdEncoding.EncodeToString([]byte(macCodex)) + "</string>"
 		out = append(out, preferences(name("Codex config", "macOS"), CodexMacBundle, "codex.xml", keys, groups, exclude))
 	}
 	if r.Keep == "" {
 		return out, nil
 	}
-	kept, err := kept(s, in, r.Keep, js, name)
+	macJS, err := json.Marshal(mac)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := kept(s, in, r.Keep, macJS, name)
 	for i := range kept {
 		kept[i].Groups, kept[i].Exclude = groups, exclude
 	}

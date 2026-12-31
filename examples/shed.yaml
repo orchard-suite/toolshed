@@ -197,12 +197,14 @@ installers:
     # Codex managed config, as TOML or as a map. Rings are read in order:
     # a person in two gets only the first. The base policy is kept from
     # every ring's groups, so each person gets exactly one profile.
+    # What differs by system, such as a command's path, goes under
+    # `macSettings` and `windowsSettings`, here or on a ring, and a
+    # ring's `macCodex` and `windowsCodex`: each is layered on last.
     settingsRings:
       - name: gateway token
         groups: [00000000-0000-4000-8000-0000000000a1]
         keep: beside
         settings:
-          apiKeyHelper: /usr/local/bin/gateway-token
           env:
             ANTHROPIC_BASE_URL: https://gateway.example.com
             ANTHROPIC_API_KEY: ""
@@ -212,4 +214,14 @@ installers:
             gateway:
               name: Gateway
               base_url: https://gateway.example.com/v1
-              auth: {command: gateway-token, args: [--for, codex]}
+              auth: {args: [token, https://gateway.example.com]}
+        macSettings:
+          apiKeyHelper: /usr/local/bin/gateway-token token https://gateway.example.com
+        macCodex:
+          model_providers: {gateway: {auth: {command: /usr/local/bin/gateway-token}}}
+        # Claude Code hands its line to cmd, so a path with a space is in
+        # double quotes. Codex starts the program itself: no quotes.
+        windowsSettings:
+          apiKeyHelper: '"C:\Program Files\Toolshed\bin\gateway-token.exe" token https://gateway.example.com'
+        windowsCodex:
+          model_providers: {gateway: {auth: {command: 'C:\Program Files\Toolshed\bin\gateway-token.exe'}}}

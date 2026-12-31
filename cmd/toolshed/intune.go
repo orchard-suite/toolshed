@@ -25,6 +25,7 @@ func intuneCommand(verb, path string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: installers.intune is not set; nothing to render\n", path)
 		return 1
 	}
+	warn(path, s, stderr)
 	r, err := intune.Of(s)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
