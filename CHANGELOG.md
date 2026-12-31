@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.31](https://github.com/orchard-suite/toolshed/compare/v0.0.30...v0.0.31) (2026-12-31)
+
+### Bug Fixes
+
+* **toolshed:** keep one read's moves together ([7c476d7](https://github.com/orchard-suite/toolshed/commit/7c476d74ea71a3dbbccbd54ff9c9993df749d721))
+
 ## [0.0.30](https://github.com/orchard-suite/toolshed/compare/v0.0.29...v0.0.30) (2026-12-31)
 
 ### Features
