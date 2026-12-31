@@ -30,8 +30,8 @@ type Pin struct {
 	Digest  string `yaml:"digest,omitempty"`
 }
 
-// ParseFile reads and checks the shed file at path and the pins file it
-// names. It answers the files it read, the shed's first: a change to any
+// ParseFile reads and checks the shed file at path and the pins file and
+// the org chart it names. It answers the files it read, the shed's first: a change to any
 // of them is a change to the shed.
 func ParseFile(path string) (*Shed, []string, error) {
 	b, err := os.ReadFile(path)
@@ -96,14 +96,18 @@ func (s *Shed) applyPins(read func(string) ([]byte, error)) ([]byte, Invalid) {
 	return b, out
 }
 
-// digest is the shed's: its file's sha256, or, with a pins file beside
-// it, the sha256 of both, so a moved pin is a new shed.
-func digest(shed, pins []byte) string {
+// digest is the shed's: its file's sha256, or, with a pins file or a chart
+// beside it, the sha256 of them all, so a moved pin is a new shed.
+func digest(shed, pins, chart []byte) string {
 	h := sha256.New()
 	h.Write(shed)
 	if pins != nil {
 		h.Write([]byte("\x00pins\x00"))
 		h.Write(pins)
+	}
+	if chart != nil {
+		h.Write([]byte("\x00chart\x00"))
+		h.Write(chart)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

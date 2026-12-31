@@ -243,15 +243,7 @@ func differ(before, after []string) (gained, lost []string) {
 	return gained, lost
 }
 
-func allGroups(s *shed.Shed) []string {
-	groups := s.Groups(shed.Session)
-	for _, g := range s.Groups(shed.Laptop) {
-		if !slices.Contains(groups, g) {
-			groups = append(groups, g)
-		}
-	}
-	return groups
-}
+func allGroups(s *shed.Shed) []string { return s.Groups(shed.Session, shed.Laptop) }
 
 // ReadAsks ends each waiting ask whose run ended without a yes, so a
 // decline is known here though nothing calls to say so.

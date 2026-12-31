@@ -3,6 +3,10 @@
 # names every issue.
 version: 1
 
+# The estate's org chart, a file beside this one. An entry below follows it
+# only where it says so. `toolshed shed chart <hub>` prints it from the hub.
+chart: chart.yaml
+
 # Where plugins may come from. A marketplace a machine knows that is not
 # here is unapproved.
 marketplaces:
@@ -104,6 +108,56 @@ packs:
       - {tool: catalog, level: read}
     rings:
       - name: everyone
+  # An entry hands its people everything it names: tools, shelf tools, a
+  # layer of instructions, a default persona, and builders. Any of them may
+  # be left out. The layer's text is the hub's, at
+  # instructions/domain/<layer>, live as an admin saves it; this file only
+  # says who reads it and where it sits.
+  #
+  # `under` is the entry it sits under. Whoever holds an entry holds
+  # everything it sits under, tools and layers alike, broadest first. The
+  # org chart puts technology under finance; this file does not, so no rule
+  # of finance's reaches it. With no ring of its own, it is held by whoever
+  # holds an entry under it.
+  - name: technology
+    under: organization
+    layer: technology
+    persona: engineer
+  # A role is an entry like any other: a group, its layer, where it sits.
+  # Listed before the departments, it is read before them.
+  - name: leaders
+    under: technology
+    layer: leaders
+    rings:
+      - name: leaders
+        groups: [00000000-0000-4000-8000-0000000000d1]
+  - name: platform
+    under: chart   # as the org chart has it: technology
+    layer: platform
+    targets: [session]
+    tools: [deploy]
+    builders:
+      - {name: platform-builder, template: builder}
+    rings:
+      - name: platform
+        groups: [00000000-0000-4000-8000-0000000000d2]
+  - name: finance
+    layer: finance
+    persona: business
+    builders:
+      - {name: finance-builder, template: builder}
+    rings:
+      - name: finance
+        groups: [00000000-0000-4000-8000-0000000000d3]
+  # A team is any group the estate names, in the chart or not.
+  - name: payables
+    under: finance
+    layer: payables
+    builders:
+      - {name: payables-builder, template: builder}
+    rings:
+      - name: payables
+        groups: [00000000-0000-4000-8000-0000000000d4]
   # One person's own tools, which no one else holds.
   - name: lead
     person: lead@example.com

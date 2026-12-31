@@ -58,7 +58,10 @@ type Shed struct {
 	Version int `yaml:"version" json:"version"`
 	// Pins names the pins file beside the shed: the version or digest
 	// each tool is held at, written apart from the reviewed shed.
-	Pins         string        `yaml:"pins,omitempty" json:"pins,omitempty"`
+	Pins string `yaml:"pins,omitempty" json:"pins,omitempty"`
+	// ChartFile names the estate's org chart, a file beside the shed: each
+	// unit and the one it is under. An entry under Chart sits where it says.
+	ChartFile    string        `yaml:"chart,omitempty" json:"chart,omitempty"`
 	Marketplaces []Marketplace `yaml:"marketplaces" json:"marketplaces"`
 	Tools        []Tool        `yaml:"tools" json:"tools"`
 	Packs        []Pack        `yaml:"packs" json:"packs"`
@@ -78,6 +81,8 @@ type Shed struct {
 	reviewed []Pack
 	// fileDigest is the digest of the files alone.
 	fileDigest string
+	// units is the org chart, by unit.
+	units map[string]Unit
 }
 
 // Kept is the marketplace Tender keeps on a machine, a folder holding the
@@ -160,17 +165,35 @@ type MacService struct {
 	Team  string `yaml:"team" json:"team"`
 }
 
-// Pack is the tools one kind of machine holds, for the people its rings
-// name.
+// Pack is one entry of the shed: everything it hands the people its rings
+// name, and the people of every entry under it. Its tools go to the kinds
+// of machine its targets name; its layer, its persona, and its builders
+// hold wherever its people work (under.go).
 type Pack struct {
 	Name    string   `yaml:"name" json:"name"`
-	Targets []string `yaml:"targets" json:"targets"`
+	Targets []string `yaml:"targets,omitempty" json:"targets"`
 	// Tools names admitted tools: a name, or kind/name where two kinds
 	// share it.
-	Tools []string `yaml:"tools" json:"tools"`
+	Tools []string `yaml:"tools,omitempty" json:"tools"`
 	// Rings say who the pack is for, canary first. A ring with no people
-	// is everyone.
-	Rings []Ring `yaml:"rings" json:"rings"`
+	// is everyone. An entry whose people all come from entries under it
+	// names none; read back, theirs are here too, each saying through which.
+	Rings []Ring `yaml:"rings,omitempty" json:"rings"`
+	// Under is what the entry sits under: another entry, Organization (as
+	// when it is left out), or Chart, as the org chart has it.
+	Under string `yaml:"under,omitempty" json:"under,omitempty"`
+	// Unit is the entry's unit in the org chart; its own name where absent.
+	Unit string `yaml:"unit,omitempty" json:"unit,omitempty"`
+	// Above is the entry it sits under, worked out; empty is the
+	// organization.
+	Above string `yaml:"-" json:"above,omitempty"`
+	// Layer names the text its people's agents read, which the hub holds at
+	// instructions/domain/<layer>.
+	Layer string `yaml:"layer,omitempty" json:"layer,omitempty"`
+	// Persona is how its people's agents speak unless a person picks.
+	Persona string `yaml:"persona,omitempty" json:"persona,omitempty"`
+	// Builders are the agents its people may start on work.
+	Builders []Builder `yaml:"builders,omitempty" json:"builders,omitempty"`
 	// Shelf are the runtime's shelf tools a session on this pack holds,
 	// each at one level (ORC-1023, ORC-0080). Only a session pack has them.
 	Shelf []ShelfTool `yaml:"shelf,omitempty" json:"shelf,omitempty"`
@@ -179,6 +202,8 @@ type Pack struct {
 	Person string `yaml:"person,omitempty" json:"person,omitempty"`
 	// Given marks a pack made of grants alone, not one people wrote.
 	Given bool `yaml:"-" json:"given,omitempty"`
+	// depth is how many entries it sits under.
+	depth int
 }
 
 // ShelfTool is a tool on the runtime's shelf, by its name there, and the
@@ -196,6 +221,8 @@ type Ring struct {
 	// Groups are directory group ids. A laptop renderer assigns the ring
 	// to them; a session or sandbox holds the ring for their members.
 	Groups []string `yaml:"groups,omitempty" json:"groups,omitempty"`
+	// Through is the entry under this one whose ring it is; empty is its own.
+	Through string `yaml:"-" json:"through,omitempty"`
 }
 
 // Issue is one thing wrong with a shed file.
@@ -244,7 +271,11 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	if len(bad) > 0 {
 		return nil, bad
 	}
-	s.fileDigest = digest(b, pins)
+	chart, bad := s.readChart(read)
+	if len(bad) > 0 {
+		return nil, bad
+	}
+	s.fileDigest = digest(b, pins, chart)
 	s.Digest = s.fileDigest
 	for i := range s.Tools {
 		t := &s.Tools[i]
@@ -261,13 +292,24 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	if s.Packs == nil {
 		s.Packs = []Pack{}
 	}
-	s.reviewed = slices.Clone(s.Packs)
+	for i := range s.Packs {
+		if s.Packs[i].Targets == nil {
+			s.Packs[i].Targets = []string{}
+		}
+		if s.Packs[i].Tools == nil {
+			s.Packs[i].Tools = []string{}
+		}
+	}
 	issues := s.check()
 	issues = append(issues, s.checkFor()...)
 	issues = append(issues, s.checkInstallers()...)
 	if len(issues) > 0 {
 		return nil, issues
 	}
+	if issues := s.settle(); len(issues) > 0 {
+		return nil, issues
+	}
+	s.reviewed = slices.Clone(s.Packs)
 	return &s, nil
 }
 
@@ -363,8 +405,8 @@ func (s *Shed) check() Invalid {
 			add(p+".name", "%q is listed twice", pk.Name)
 		}
 		packs[pk.Name] = true
-		if len(pk.Targets) == 0 {
-			add(p+".targets", "a pack names the machines it is for: %s", strings.Join(Targets, ", "))
+		if len(pk.Targets) == 0 && len(pk.Tools)+len(pk.Shelf) > 0 {
+			add(p+".targets", "a pack with tools names the machines they are for: %s", strings.Join(Targets, ", "))
 		}
 		for j, t := range pk.Targets {
 			if !slices.Contains(Targets, t) {
@@ -376,11 +418,13 @@ func (s *Shed) check() Invalid {
 				add(fmt.Sprintf("%s.tools[%d]", p, j), "%s", err)
 			}
 		}
-		if len(pk.Rings) == 0 {
-			add(p+".rings", "a pack has at least one ring")
-		}
 		out = append(out, pk.checkShelf(p)...)
 		out = append(out, pk.checkPerson(p, persons)...)
+		// One that something may sit under is held through that; settle says
+		// where nothing does.
+		if len(pk.Rings) == 0 && !slices.ContainsFunc(s.Packs, func(o Pack) bool { return o.Under == pk.Name || o.Under == Chart }) {
+			add(p+".rings", noRings)
+		}
 		for j, r := range pk.Rings {
 			rp := fmt.Sprintf("%s.rings[%d]", p, j)
 			if r.Name == "" {
@@ -427,83 +471,6 @@ func (s *Shed) Tool(ref string) (Tool, error) {
 		}
 	}
 	return Tool{}, errors.New("names " + ref + ", which two kinds share: write it as kind/name")
-}
-
-// Groups is every group id the rings of target's packs and what was taken
-// name, once each.
-func (s *Shed) Groups(target string) []string {
-	var out []string
-	for _, g := range s.Grants.Taken {
-		if g := strings.ToLower(g.Group); g != "" && !slices.Contains(out, g) {
-			out = append(out, g)
-		}
-	}
-	for _, pk := range s.Packs {
-		if !slices.Contains(pk.Targets, target) {
-			continue
-		}
-		for _, r := range pk.Rings {
-			for _, g := range r.Groups {
-				if g = strings.ToLower(g); !slices.Contains(out, g) {
-					out = append(out, g)
-				}
-			}
-		}
-	}
-	return out
-}
-
-// For is each pack a machine of target holds for person, with the first
-// ring that names them. member is the group ids, lower case, that person
-// is in; nil means membership was not read (a laptop's installer assigns
-// by group), so a ring that names only groups counts every person.
-func (s *Shed) For(target, person string, member map[string]bool) []Assigned {
-	var out []Assigned
-	for _, pk := range s.Packs {
-		if !slices.Contains(pk.Targets, target) {
-			continue
-		}
-		// A pack given to a group is its members' alone, so it is nobody's
-		// where membership was not read.
-		if pk.Given && pk.Person == "" && member == nil {
-			continue
-		}
-		for _, r := range pk.Rings {
-			if r.includes(person, member) {
-				out = append(out, Assigned{Pack: pk.Name, Ring: r.Name})
-				break
-			}
-		}
-	}
-	return out
-}
-
-// Assigned is a pack a machine holds, and the ring it holds it in.
-type Assigned struct {
-	Pack string `json:"pack"`
-	Ring string `json:"ring"`
-}
-
-func (r Ring) includes(person string, member map[string]bool) bool {
-	if len(r.People) == 0 && (len(r.Groups) == 0 || member == nil) {
-		return true
-	}
-	for _, g := range r.Groups {
-		if member[strings.ToLower(g)] {
-			return true
-		}
-	}
-	person = strings.ToLower(person)
-	for _, who := range r.People {
-		who = strings.ToLower(who)
-		if who == person {
-			return true
-		}
-		if domain, ok := strings.CutPrefix(who, "*@"); ok && strings.HasSuffix(person, "@"+domain) {
-			return true
-		}
-	}
-	return false
 }
 
 // Pack finds a pack by name.
@@ -554,39 +521,6 @@ func (pk Pack) checkPerson(p string, persons map[string]string) Invalid {
 	persons[who] = pk.Name
 	if len(pk.Rings) != 1 || len(pk.Rings[0].People) != 1 || strings.ToLower(pk.Rings[0].People[0]) != who {
 		out = append(out, Issue{Path: p + ".rings", Message: "a person's pack has one ring, and it names that person alone"})
-	}
-	return out
-}
-
-// Holding is a pack a person holds on one kind of machine, with what it
-// hands out: its tools as the shed admits them, and its shelf tools.
-type Holding struct {
-	Assigned
-	Person string      `json:"person,omitempty"`
-	Tools  []Tool      `json:"tools"`
-	Shelf  []ShelfTool `json:"shelf"`
-}
-
-// Holds is every pack a machine of target holds for person, each with
-// its tools and shelf tools: what a session loads as it starts. member is
-// as For takes it.
-func (s *Shed) Holds(target, person string, member map[string]bool) []Holding {
-	out := []Holding{}
-	took, tookShelf := s.TakenFrom(person, member)
-	for _, a := range s.For(target, person, member) {
-		pk, _ := s.Pack(a.Pack)
-		h := Holding{Assigned: a, Person: pk.Person, Tools: []Tool{}, Shelf: []ShelfTool{}}
-		for _, ref := range pk.Tools {
-			if t, err := s.Tool(ref); err == nil && !took[t.ID()] {
-				h.Tools = append(h.Tools, t)
-			}
-		}
-		for _, st := range pk.Shelf {
-			if !tookShelf[st.Tool] {
-				h.Shelf = append(h.Shelf, st)
-			}
-		}
-		out = append(out, h)
 	}
 	return out
 }

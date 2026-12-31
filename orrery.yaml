@@ -19,7 +19,7 @@ provides:
 - id: mcp
   title: Toolshed agent tools
   kind: mcp
-  description: toolshed_machines, toolshed_machine, toolshed_installs, and toolshed_shed, over MCP's streamable HTTP.
+  description: toolshed_machines, toolshed_machine, toolshed_installs, toolshed_packs, and toolshed_shed, over MCP's streamable HTTP.
 consumes:
 - github/orchard-suite/orrery/actions
 # Domains and features (decision 1011): what Toolshed lets people and
@@ -86,6 +86,15 @@ features:
     api: ["GET /v1/shed"]
     tools: [toolshed_shed]
     commands: [toolshed shed check]
+- id: handed
+  title: What one person or one builder is handed
+  domain: shed
+  status: released
+  since: 0.0.29
+  surfaces:
+    api: ["GET /v1/people/{person}/packs", "GET /v1/builders", "GET /v1/builders/{builder}/packs"]
+    tools: [toolshed_packs]
+    commands: [toolshed shed chart]
 - id: release-proof
   title: Who signed what the shed admits
   domain: shed

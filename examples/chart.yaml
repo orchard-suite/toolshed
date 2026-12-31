@@ -1,0 +1,8 @@
+# An example org chart: each unit, and the unit it is under. A machine may
+# write it (`toolshed shed chart <hub>`), and a person reads each change.
+version: 1
+units:
+  finance: {}
+  technology: {under: finance}
+  platform: {under: technology}
+  payables: {under: finance}
