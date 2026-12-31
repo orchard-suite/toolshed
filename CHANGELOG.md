@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.34](https://github.com/orchard-suite/toolshed/compare/v0.0.33...v0.0.34) (2026-12-31)
+
+### Features
+
+* **toolshed:** shut the port by default ([8119f03](https://github.com/orchard-suite/toolshed/commit/8119f03abe3f077d0b45060abc516150e58ee138))
+
 ## [0.0.33](https://github.com/orchard-suite/toolshed/compare/v0.0.32...v0.0.33) (2026-12-31)
 
 ### Bug Fixes
