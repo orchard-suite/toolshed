@@ -361,6 +361,8 @@ type Declared struct {
 // what it hands out beside its tools, whoever holds it.
 type Line struct {
 	Name string `json:"name"`
+	// Title is what people read for it, where the shed says one.
+	Title string `json:"title,omitempty"`
 	// Unit is the org chart's unit it stands for.
 	Unit string `json:"unit"`
 	// Above is every entry it sits under, broadest first.
@@ -380,7 +382,7 @@ func (s *Shed) Outline() []Line {
 		if pk.Person != "" {
 			continue
 		}
-		l := Line{Name: pk.Name, Unit: pk.unit(), Above: append([]string{}, s.above(pk.Name)...), Layer: pk.Layer, Persona: s.handed(s.chain(pk.Name)).Persona, Builders: []Builder{}}
+		l := Line{Name: pk.Name, Title: pk.Title, Unit: pk.unit(), Above: append([]string{}, s.above(pk.Name)...), Layer: pk.Layer, Persona: s.handed(s.chain(pk.Name)).Persona, Builders: []Builder{}}
 		for _, b := range pk.Builders {
 			b.Persona = cmp.Or(b.Persona, l.Persona)
 			l.Builders = append(l.Builders, b)
