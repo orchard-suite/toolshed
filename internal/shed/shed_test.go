@@ -2,6 +2,7 @@ package shed
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,9 @@ func TestParse(t *testing.T) {
 	}
 	if tool, err := s.Tool("claude"); err != nil || tool.Kind != CLI {
 		t.Errorf("claude: %+v %v", tool, err)
+	}
+	if got := s.Packs[0].Tools; !slices.Contains(got, "cli/claude") || slices.Contains(got, "claude") {
+		t.Errorf("a pack names each tool in full, as a taken one is named: %v", got)
 	}
 }
 
