@@ -309,6 +309,19 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	if issues := s.settle(); len(issues) > 0 {
 		return nil, issues
 	}
+	// A pack may name a tool by its name alone. From here on each is its id,
+	// so what a person was given or lost matches what their packs hold.
+	for i := range s.Packs {
+		tools := make([]string, 0, len(s.Packs[i].Tools))
+		for _, ref := range s.Packs[i].Tools {
+			t, err := s.Tool(ref)
+			if err != nil {
+				return nil, Invalid{{Path: fmt.Sprintf("packs[%d].tools", i), Message: err.Error()}}
+			}
+			tools = append(tools, t.ID())
+		}
+		s.Packs[i].Tools = tools
+	}
 	s.reviewed = slices.Clone(s.Packs)
 	return &s, nil
 }
