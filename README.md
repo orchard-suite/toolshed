@@ -155,13 +155,43 @@ one of everything.
   Without a directory, Toolshed refuses a session's packs rather than
   hand a group's pack to everyone, and counts a laptop in every group
   ring, since the laptop renderer assigns that ring to the group.
+- An **entry hands out everything at once.** A pack is an entry of the
+  shed, and beside its tools it may name a `layer` of instructions, a
+  default `persona`, and its `builders`. The layer's text is the hub's, at
+  `instructions/domain/<layer>`, live as an admin saves it; the shed says
+  only who reads it and where it sits. Each part is said out loud: an entry
+  may hand out tools and no layer, or a layer and no tools. A layer belongs
+  to one entry, so a group that needs one tool of another's names that tool
+  in its own entry and gets none of the other's rules.
+- An entry says what it sits **`under`**: another entry's name,
+  `organization` (the same as leaving it out), or `chart`, which is as the
+  estate's org chart has it. Whoever holds an entry holds everything it
+  sits under, tools and layers alike, broadest first, each once. The two
+  ways mix in one file, so the org chart is a source the shed may point to
+  and never a rule it must follow. An entry with no ring of its own is held
+  by whoever holds an entry under it.
+- The **chart** is a file beside the shed, named by the top-level `chart`:
+  `version: 1`, and `units`, each with the unit it is `under`. An entry
+  follows the unit of its own name, or the one its `unit` names, up to the
+  nearest unit that is an entry. `toolshed shed chart <hub>` prints the
+  file from the hub's org chart, and the shed's digest covers it.
+- A **builder** has a `name`, once in the whole shed, the agent `template`
+  it runs on, and a `persona` where that differs from its entry's. It holds
+  the entry it is declared in and everything that sits above it, and
+  nothing of whoever starts it. The nearest entry that names a persona
+  gives it.
 - A **person's pack** names `person`: the one pack of that person's own
   tools and skills, even ones no one else uses. Its one ring names that
   person alone, and each person has at most one.
 - `GET /v1/people/{person}/packs?target=session` (and the agent tool
   `toolshed_packs`) answers which packs a person holds on one kind of
-  machine, each with its tools and shelf tools. A hosted session reads it
-  as it starts.
+  machine, each with its tools and shelf tools, and from the same reading
+  the `entries` that are theirs wherever they work, their `layers` in
+  order, and their `persona`. A hosted session loads the packs as it
+  starts, and the hub works out the stack from the layers. Where the shed
+  names groups and no directory is read, `unread` says so and no layer is
+  guessed. `GET /v1/builders` lists the builders, and
+  `GET /v1/builders/{builder}/packs` answers the same for one.
 
 - **Installers** hold what a renderer needs. `installers.intune` names
   the tenant, the prefix of every object Toolshed owns, the publisher,
@@ -235,7 +265,10 @@ one of everything.
   nobody is for the people its packs already name.
 
 `toolshed shed check <file>` names every issue in a shed file, and in the
-files it names, at once.
+files it names, at once: a loop, an entry under one that does not exist, a
+layer two entries claim. With `--hub <address>`, it also asks the Vantage
+hub, with the token in `VANTAGE_TOKEN`, and refuses a layer with no text
+there, a persona not in use, and a template its runtime does not run.
 
 ## Give and take
 
@@ -345,7 +378,8 @@ answered on that machine.
 toolshed serve          # the machine door on :8081
 toolshed migrate        # bring the database up to date, then exit
 toolshed token <name> <viewer|admin|decider>
-toolshed shed check <file>
+toolshed shed check <file> [--hub <address>]
+toolshed shed chart <address>
 toolshed shed verify <file>    # check the signature of each admitted release
 toolshed intune plan <file>    # what Intune would change; changes nothing
 toolshed intune apply <file>   # make Intune hold every laptop pack
@@ -371,7 +405,7 @@ and `DeviceManagementScripts.ReadWrite.All`.
 | `DATABASE_AUTH` | `password` (the default), or `azure` to sign in as the pod's workload identity. |
 | `TOOLSHED_DIRECTORY` | Where rings' groups are read for sessions, sandboxes, and the machines that report: `entra`, as the pod's workload identity, which holds Graph's `User.Read.All` and `GroupMember.Read.All`. Empty reads none. |
 | `PUBLIC_URL` | The hub's origin. The device door checks each post's audience against it. |
-| `TOOLSHED_SHED_FILE` | The shed file, and the pins file it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to any of them; a change that does not parse keeps the last good shed. |
+| `TOOLSHED_SHED_FILE` | The shed file, and the pins and chart files it names beside it. Empty is the empty shed, where every tool is unapproved. Read again within 30 seconds of a change to any of them; a change that does not parse keeps the last good shed. |
 | `TOOLSHED_ASK_URL`, `TOOLSHED_ASK_WEB` | The Orrery a change that needs a second yes is asked for in: its machine port, and the origin people open it at. Empty refuses such a change. |
 | `TOOLSHED_ASK_ACTION`, `TOOLSHED_ASK_TOKEN` | The action to run there, and a machine access token whose role holds `actions.ask` and `actions.list`. The token also takes `_FILE`. |
 | `TOOLSHED_LIST` | The signed list, `<registry>/<repository>:<tag>`, read again each minute. Empty keeps no machine. Needs `DEVICE_CA_FILE`. |

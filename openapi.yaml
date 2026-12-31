@@ -149,6 +149,45 @@ paths:
                     description: The error body
             summary: Make the changes that waited for a second yes, which the estate's approvals call once somebody says yes. The body is by, who said it
             x-required-role: decider
+    /v1/builders:
+        get:
+            operationId: getV1Builders
+            responses:
+                "200":
+                    description: The builders, in the shed's order
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: 'Every builder the shed declares: its name, the entry it is declared in, the agent template it runs on, and its persona'
+            x-required-role: viewer
+    /v1/builders/{builder}/packs:
+        get:
+            operationId: getV1BuildersBuilderPacks
+            parameters:
+                - in: path
+                  name: builder
+                  required: true
+                  schema:
+                    type: string
+                - description: laptop, host, sandbox, or session; session when absent
+                  in: query
+                  name: target
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: The builder's packs, entries, layers, and persona
+                default:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: The error body
+            summary: 'What one builder holds, as a person''s packs answer: its entry''s and everything that entry sits under, and nothing of whoever starts it'
+            x-required-role: viewer
     /v1/changes:
         post:
             operationId: postV1Changes
@@ -336,14 +375,14 @@ paths:
                     type: string
             responses:
                 "200":
-                    description: The person's packs
+                    description: The person's packs, entries, layers, and persona
                 default:
                     content:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: The error body
-            summary: 'The packs one person holds on one kind of machine, each with its tools and shelf tools: what a hosted session loads as it starts'
+            summary: 'What one person holds: the packs on one kind of machine, each with its tools and shelf tools, and every entry of the shed that is theirs, broadest first, with its layers and their persona. A hosted session loads the packs as it starts, and the hub works out the stack from the layers'
             x-required-role: viewer
     /v1/shed:
         get:

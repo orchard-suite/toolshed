@@ -22,9 +22,14 @@ func (m *Machines) Routes(g *gate.Gate) []api.Route {
 		{Method: "GET", Path: "/v1/installs", Role: gate.Viewer, Summary: "Every copy of one tool on every machine, each judged against its machine's packs",
 			Query:  []api.Param{{Name: "kind", Description: "plugin, skill, agent, mcp_server, cli, or app"}, {Name: "name"}, {Name: "harness", Description: "claude_code or codex"}, {Name: "limit", Description: "Machines per page"}, {Name: "cursor"}},
 			Answer: "A page of copies", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.installs))},
-		{Method: "GET", Path: "/v1/people/{person}/packs", Role: gate.Viewer, Summary: "The packs one person holds on one kind of machine, each with its tools and shelf tools: what a hosted session loads as it starts",
+		{Method: "GET", Path: "/v1/people/{person}/packs", Role: gate.Viewer, Summary: "What one person holds: the packs on one kind of machine, each with its tools and shelf tools, and every entry of the shed that is theirs, broadest first, with its layers and their persona. A hosted session loads the packs as it starts, and the hub works out the stack from the layers",
 			Query:  []api.Param{{Name: "target", Description: "laptop, host, sandbox, or session; session when absent"}},
-			Answer: "The person's packs", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.personPacks))},
+			Answer: "The person's packs, entries, layers, and persona", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.personPacks))},
+		{Method: "GET", Path: "/v1/builders", Role: gate.Viewer, Summary: "Every builder the shed declares: its name, the entry it is declared in, the agent template it runs on, and its persona",
+			Answer: "The builders, in the shed's order", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.builders))},
+		{Method: "GET", Path: "/v1/builders/{builder}/packs", Role: gate.Viewer, Summary: "What one builder holds, as a person's packs answer: its entry's and everything that entry sits under, and nothing of whoever starts it",
+			Query:  []api.Param{{Name: "target", Description: "laptop, host, sandbox, or session; session when absent"}},
+			Answer: "The builder's packs, entries, layers, and persona", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.builderPacks))},
 		{Method: "POST", Path: "/v1/holdings", Role: gate.Viewer, Summary: "What each of many people holds on a laptop and in a session, and the packs that name each group. The body is people, email addresses, and groups, directory ids",
 			Answer: "Each person's packs, by name, what was taken from them, who gave or took each tool, and what waits for a second yes", Handler: g.Need(gate.Viewer, http.HandlerFunc(m.holdings))},
 		{Method: "POST", Path: "/v1/changes", Role: gate.Admin, Summary: "Give tools to people and groups, or take them, at once. The body is changes, each a person or a group, a tool or a shelf tool, and give; by, the email address of who asks; and why",
@@ -118,16 +123,31 @@ func (m *Machines) installs(w http.ResponseWriter, r *http.Request) {
 
 func (m *Machines) personPacks(w http.ResponseWriter, r *http.Request) {
 	p, err := m.PacksFor(r.Context(), r.PathValue("person"), r.URL.Query().Get("target"))
+	answerPacks(w, r, p, err)
+}
+
+func (m *Machines) builderPacks(w http.ResponseWriter, r *http.Request) {
+	p, err := m.PacksForBuilder(r.PathValue("builder"), r.URL.Query().Get("target"))
+	answerPacks(w, r, p, err)
+}
+
+func (m *Machines) builders(w http.ResponseWriter, _ *http.Request) {
+	api.JSON(w, http.StatusOK, map[string]any{"builders": m.Builders()})
+}
+
+func answerPacks(w http.ResponseWriter, r *http.Request, p PersonPacks, err error) {
 	var ask AskError
-	if errors.As(err, &ask) {
+	var none NoBuilder
+	switch {
+	case errors.As(err, &ask):
 		api.Fail(w, r, http.StatusBadRequest, api.Invalid, ask.Error()+".", nil)
-		return
-	}
-	if err != nil {
+	case errors.As(err, &none):
+		api.Fail(w, r, http.StatusNotFound, api.NotFound, none.Error()+".", nil)
+	case err != nil:
 		api.Fail(w, r, http.StatusBadGateway, api.Unavailable, err.Error()+".", nil)
-		return
+	default:
+		api.JSON(w, http.StatusOK, p)
 	}
-	api.JSON(w, http.StatusOK, p)
 }
 
 func (m *Machines) shed(w http.ResponseWriter, r *http.Request) {

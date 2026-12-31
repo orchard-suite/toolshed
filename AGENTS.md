@@ -14,7 +14,7 @@ in the estate's Vantage hub) from its first commit.
 
 | Path | Holds |
 | --- | --- |
-| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `shed verify`, `intune`, `list`, `version`. Wiring only. |
+| `cmd/toolshed` | The one binary: `serve`, `migrate`, `token`, `shed check`, `shed chart`, `shed verify`, `intune`, `list`, `version`. Wiring only. |
 | `internal/app` | Settings, checked at start, and the wiring of the modules and the machine door. |
 | `internal/api` | The error body, request ids, the access log, cursors, and the route declarations `openapi.yaml` is generated from. |
 | `internal/gate` | Service tokens on the machine door. |

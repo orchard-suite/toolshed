@@ -98,11 +98,11 @@ func TestFor(t *testing.T) {
 		t.Errorf("a pack serves only the targets it names: %+v", got)
 	}
 	// A session holds the everyone pack's shelf tool, and a person's own
-	// pack reaches that person alone.
+	// pack reaches that person alone, and comes last.
 	// A ring that names a group holds a session for its members alone.
 	builders := map[string]bool{"0a4b82ad-0000-4000-8000-000000000001": true}
 	lead, other := s.Holds(Session, "lead@example.com", builders), s.Holds(Session, "someone@example.com", map[string]bool{})
-	if len(lead) != 3 || lead[2].Pack != "builders" || lead[1].Person != "lead@example.com" || lead[1].Shelf[0] != (ShelfTool{Tool: "hunting", Level: "read"}) || lead[1].Tools[0].Kind != Plugin {
+	if len(lead) != 3 || lead[1].Pack != "builders" || lead[2].Person != "lead@example.com" || lead[2].Shelf[0] != (ShelfTool{Tool: "hunting", Level: "read"}) || lead[2].Tools[0].Kind != Plugin {
 		t.Errorf("lead holds %+v", lead)
 	}
 	if len(other) != 1 || other[0].Pack != "catalog" || other[0].Shelf[0].Tool != "orders" {

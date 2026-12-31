@@ -22,6 +22,8 @@ type rings struct {
 	read    map[string]membership
 }
 
+var errNoDirectory = errors.New("the shed's rings name groups, and this Toolshed reads no directory: set TOOLSHED_DIRECTORY")
+
 type membership struct {
 	member map[string]bool
 	err    error
@@ -43,7 +45,7 @@ func (r *rings) member(ctx context.Context, person string) (map[string]bool, err
 		if r.target == shed.Laptop {
 			return nil, nil
 		}
-		return nil, errors.New("the shed's rings name groups, and this Toolshed reads no directory: set TOOLSHED_DIRECTORY")
+		return nil, errNoDirectory
 	}
 	key := strings.ToLower(person)
 	if got, ok := r.read[key]; ok {

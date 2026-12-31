@@ -29,7 +29,13 @@ const usage = `toolshed <command>
   token <name> <role>       make a service token (role viewer, admin,
                             or decider) and the TOOLSHED_TOKENS line that
                             admits it
-  shed check <file>         check a shed file, naming every issue
+  shed check <file> [--hub <address>]
+                            check a shed file, naming every issue; with a
+                            Vantage hub, also that it holds every layer,
+                            persona, and template the file names. Reads
+                            with VANTAGE_TOKEN
+  shed chart <address>      print the hub's org chart as the chart file a
+                            shed names
   shed verify <file>        check the signature of every admitted release
                             whose tool names its signer; needs cosign
   intune plan <file>        say what Intune would change to hold the
@@ -75,7 +81,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "shed":
 		if len(args) == 3 && args[1] == "check" {
-			return checkShed(args[2], stdout, stderr)
+			return checkShed(args[2], "", stdout, stderr)
+		}
+		if len(args) == 5 && args[1] == "check" && args[3] == "--hub" {
+			return checkShed(args[2], args[4], stdout, stderr)
+		}
+		if len(args) == 3 && args[1] == "chart" {
+			return printChart(args[2], stdout, stderr)
 		}
 		if len(args) == 3 && args[1] == "verify" {
 			return verifyShed(args[2], cosign.Command{}, stdout, stderr)
@@ -97,10 +109,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-func checkShed(path string, stdout, stderr io.Writer) int {
+func checkShed(path, hub string, stdout, stderr io.Writer) int {
 	s := loadShed(path, stderr)
 	if s == nil {
 		return 1
+	}
+	if hub != "" {
+		k, err := known(hub)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if inv := s.Unknown(k); len(inv) > 0 {
+			name(path, inv, stderr)
+			return 1
+		}
 	}
 	fmt.Fprintf(stdout, "%s: %d tools, %d packs, %d marketplaces, %s\n", path, len(s.Tools), len(s.Packs), len(s.Marketplaces), s.Digest)
 	return 0
@@ -134,9 +157,7 @@ func loadShed(path string, stderr io.Writer) *shed.Shed {
 	s, _, err := shed.ParseFile(path)
 	var inv shed.Invalid
 	if errors.As(err, &inv) {
-		for _, is := range inv {
-			fmt.Fprintf(stderr, "%s: %s: %s\n", path, is.Path, is.Message)
-		}
+		name(path, inv, stderr)
 		return nil
 	}
 	if err != nil {
@@ -144,6 +165,12 @@ func loadShed(path string, stderr io.Writer) *shed.Shed {
 		return nil
 	}
 	return s
+}
+
+func name(path string, inv shed.Invalid, stderr io.Writer) {
+	for _, is := range inv {
+		fmt.Fprintf(stderr, "%s: %s: %s\n", path, is.Path, is.Message)
+	}
 }
 
 func service(role string, stderr io.Writer) int {
