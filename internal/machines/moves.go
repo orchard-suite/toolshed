@@ -80,31 +80,42 @@ func (s *Store) Know(ctx context.Context, people []string) error {
 	return err
 }
 
-// moved keeps a person's groups as read now, and the move when it gave or
-// took something.
-func (s *Store) moved(ctx context.Context, person string, in map[string]bool, gained, lost []string) error {
-	groups, err := json.Marshal(in)
-	if err != nil {
-		return err
-	}
+// belonging is a person's groups as read now, and what a change of them gave
+// and took.
+type belonging struct {
+	person       string
+	in           map[string]bool
+	gained, lost []string
+}
+
+// moved keeps what one pass read, all or none, so whoever reads moves
+// never sees half a pass: a person known by two addresses moved at both.
+func (s *Store) moved(ctx context.Context, pass []belonging) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO belongs (person, groups) VALUES ($1, $2) ON CONFLICT (person) DO UPDATE SET groups = EXCLUDED.groups, read_at = now()`, person, groups); err != nil {
-		return err
-	}
-	if len(gained)+len(lost) > 0 {
-		g, err := json.Marshal(gained)
+	for _, r := range pass {
+		groups, err := json.Marshal(r.in)
 		if err != nil {
 			return err
 		}
-		l, err := json.Marshal(lost)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO belongs (person, groups) VALUES ($1, $2) ON CONFLICT (person) DO UPDATE SET groups = EXCLUDED.groups, read_at = now()`, r.person, groups); err != nil {
+			return err
+		}
+		if len(r.gained)+len(r.lost) == 0 {
+			continue
+		}
+		g, err := json.Marshal(r.gained)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO moves (person, gained, lost) VALUES ($1, $2, $3)`, person, g, l); err != nil {
+		l, err := json.Marshal(r.lost)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO moves (person, gained, lost) VALUES ($1, $2, $3)`, r.person, g, l); err != nil {
 			return err
 		}
 	}
@@ -174,6 +185,7 @@ func (m *Machines) ReadMoves(ctx context.Context) error {
 		return err
 	}
 	groups := allGroups(s)
+	var pass []belonging
 	for _, person := range slices.Sorted(maps.Keys(known)) {
 		was := known[person]
 		in, err := m.memberOf(ctx, s, person)
@@ -203,11 +215,12 @@ func (m *Machines) ReadMoves(ctx context.Context) error {
 		if changed {
 			gained, lost = differ(held(s, person, before), held(s, person, in))
 		}
-		if err := m.Store.moved(ctx, person, now, gained, lost); err != nil {
-			return err
-		}
+		pass = append(pass, belonging{person: person, in: now, gained: gained, lost: lost})
 	}
-	return ctx.Err()
+	if ctx.Err() != nil || len(pass) == 0 {
+		return ctx.Err()
+	}
+	return m.Store.moved(ctx, pass)
 }
 
 // held is every tool a person in groups holds, on a laptop or in a
