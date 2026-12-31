@@ -30,6 +30,10 @@ type Intune struct {
 	// Settings are Claude Code managed settings every laptop pack's
 	// machines get, beside the marketplaces the shed names.
 	Settings map[string]any `yaml:"settings,omitempty" json:"settings,omitempty"`
+	// MacSettings and WindowsSettings are layered onto Settings on one
+	// system alone, for a value that differs by system, such as a path.
+	MacSettings     map[string]any `yaml:"macSettings,omitempty" json:"macSettings,omitempty"`
+	WindowsSettings map[string]any `yaml:"windowsSettings,omitempty" json:"windowsSettings,omitempty"`
 	// SettingsRings give the people in their groups more managed
 	// settings than everyone gets, the first ring that lists a person
 	// winning.
@@ -100,6 +104,8 @@ func (s *Shed) checkInstallers() Invalid {
 		add(p+".windowsTime", "must be HH:MM")
 	}
 	out = append(out, checkSettings(p+".settings", in.Settings)...)
+	out = append(out, checkSettings(p+".macSettings", in.MacSettings)...)
+	out = append(out, checkSettings(p+".windowsSettings", in.WindowsSettings)...)
 	out = append(out, checkSettingsRings(p, in.SettingsRings)...)
 	out = append(out, s.checkKeep(in)...)
 	for i, m := range s.Marketplaces {

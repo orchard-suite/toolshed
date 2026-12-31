@@ -7,8 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 )
 
 // SettingsRing gives the people in its groups managed settings beyond
@@ -26,6 +24,12 @@ type SettingsRing struct {
 	// Codex is Codex's managed config: a TOML document, or a map
 	// written as one.
 	Codex any `yaml:"codex,omitempty" json:"codex,omitempty"`
+	// What the ring's people get on one system alone, on top of Settings
+	// and Codex, for a value that differs by system, such as a path.
+	MacSettings     map[string]any `yaml:"macSettings,omitempty" json:"macSettings,omitempty"`
+	WindowsSettings map[string]any `yaml:"windowsSettings,omitempty" json:"windowsSettings,omitempty"`
+	MacCodex        any            `yaml:"macCodex,omitempty" json:"macCodex,omitempty"`
+	WindowsCodex    any            `yaml:"windowsCodex,omitempty" json:"windowsCodex,omitempty"`
 	// Keep is how the ring's laptops get their tools: empty from the
 	// packs, beside, or alone.
 	Keep string `yaml:"keep,omitempty" json:"keep,omitempty"`
@@ -120,32 +124,6 @@ func deepCopy(v any) any {
 	}
 }
 
-// CodexTOML is the ring's Codex managed config as a TOML document, or
-// empty when it has none.
-func (r SettingsRing) CodexTOML() (string, error) {
-	switch c := r.Codex.(type) {
-	case nil:
-		return "", nil
-	case string:
-		var probe map[string]any
-		if _, err := toml.Decode(c, &probe); err != nil {
-			return "", err
-		}
-		if !strings.HasSuffix(c, "\n") {
-			c += "\n"
-		}
-		return c, nil
-	case map[string]any:
-		var b bytes.Buffer
-		if err := toml.NewEncoder(&b).Encode(c); err != nil {
-			return "", err
-		}
-		return b.String(), nil
-	default:
-		return "", fmt.Errorf("is a TOML document or a map, not a %T", c)
-	}
-}
-
 // checkSettingsRings names what is wrong with the settings rings under
 // path p.
 func checkSettingsRings(p string, rings []SettingsRing) Invalid {
@@ -180,12 +158,20 @@ func checkSettingsRings(p string, rings []SettingsRing) Invalid {
 			}
 			holder[strings.ToLower(g)] = r.Name
 		}
-		if len(r.Settings) == 0 && r.Codex == nil && r.Keep == "" {
+		if len(r.Settings)+len(r.MacSettings)+len(r.WindowsSettings) == 0 &&
+			r.Codex == nil && r.MacCodex == nil && r.WindowsCodex == nil && r.Keep == "" {
 			add(rp, "names settings, a codex config, or how its laptops are kept")
 		}
 		out = append(out, checkSettings(rp+".settings", r.Settings)...)
-		if _, err := r.CodexTOML(); err != nil {
-			add(rp+".codex", "%s", err)
+		out = append(out, checkSettings(rp+".macSettings", r.MacSettings)...)
+		out = append(out, checkSettings(rp+".windowsSettings", r.WindowsSettings)...)
+		for _, c := range []struct {
+			key    string
+			config any
+		}{{"codex", r.Codex}, {"macCodex", r.MacCodex}, {"windowsCodex", r.WindowsCodex}} {
+			if _, err := codexTOML(c.config); err != nil {
+				add(rp+"."+c.key, "%s", err)
+			}
 		}
 	}
 	return out

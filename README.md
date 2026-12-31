@@ -209,19 +209,30 @@ one of everything.
   settings than everyone gets, such as a move from a static key to a
   token their laptop hands out. `installers.intune.settingsRings` is an
   ordered list; each ring has a `name`, its `groups` (ids, the same kind
-  of group the packs' rings use), and `settings`, `codex`, or both:
+  of group the packs' rings use), and `settings`, `codex`, or both, with
+  what differs by system beside them:
 
   ```yaml
   settingsRings:
     - name: gateway token
       groups: [00000000-0000-4000-8000-0000000000a1]
       settings:                     # Claude Code, layered onto `settings`
-        apiKeyHelper: /usr/local/bin/gateway-token
         env: {ANTHROPIC_BASE_URL: https://gateway.example.com, ANTHROPIC_API_KEY: ""}
+      macSettings:                  # on a Mac alone
+        apiKeyHelper: /usr/local/bin/gateway-token token https://gateway.example.com
+      windowsSettings:              # on Windows alone
+        apiKeyHelper: '"C:\Program Files\Toolshed\bin\gateway-token.exe" token https://gateway.example.com'
       codex:                        # Codex managed config: a map, or a TOML document as a string
         model_provider: gateway
         model_providers:
-          gateway: {name: Gateway, base_url: https://gateway.example.com/v1, auth: {command: gateway-token}}
+          gateway:
+            name: Gateway
+            base_url: https://gateway.example.com/v1
+            auth: {args: [token, https://gateway.example.com]}
+      macCodex:
+        model_providers: {gateway: {auth: {command: /usr/local/bin/gateway-token}}}
+      windowsCodex:
+        model_providers: {gateway: {auth: {command: 'C:\Program Files\Toolshed\bin\gateway-token.exe'}}}
   ```
 
   A ring's Claude Code settings are layered onto `settings` the way Claude
@@ -230,6 +241,28 @@ one of everything.
   base's. `fallbackModel`, `modelPicker`, and `availableModels` are taken
   whole from the ring, and `modelSettings` one model at a time. A value
   of `""` blanks an environment variable; a null is refused.
+
+  `macSettings` and `windowsSettings` sit on `installers.intune` and on a
+  ring, and are layered the same way, on that system alone. The order is
+  the base, the base's own for the system, the ring, the ring's own for
+  the system. `macCodex` and `windowsCodex` sit on a ring and are merged
+  onto its `codex` as Codex merges two configs: table by table, and any
+  other value, a list too, replaces the ring's.
+
+  A command's path is right on one system only, so it goes there. A bare
+  name is no way around it: an app started from a Mac's desktop does not
+  have `/usr/local/bin` on its PATH. Claude Code hands `apiKeyHelper` to
+  the system shell, `cmd` on Windows, so a Windows path with a space
+  takes double quotes, inside YAML's single ones. Codex starts
+  `auth.command` itself, with no shell: the path alone, with no quotes,
+  and the rest in `args`.
+
+  `toolshed shed check` and `toolshed intune` warn of each command a
+  system cannot start: a Mac's path on Windows, a Windows path on a Mac,
+  or a Windows path cut at a space. A warning fails nothing, so a shed
+  that already holds one can be upgraded first and mended after. No
+  script checks that the program is on the laptop: put it there, with a
+  pack, before a person joins the ring.
 
   A Mac reads Claude Code's managed settings from one preference domain,
   and two profiles for it conflict, so each person gets exactly one
@@ -247,7 +280,9 @@ one of everything.
   policy, it reaches whoever signs in there), marked as Toolshed's, and the base
   remediation removes a file it marked when a person leaves the ring. It
   leaves a file anyone else wrote, and a profile that moved `CODEX_HOME`
-  is not reached. Dropping a ring deletes its objects and the base's
+  is not reached. Codex 0.149.0 and later no longer read this file on
+  Windows and say so at start, so there a ring's Codex config reaches only
+  an older Codex. Dropping a ring deletes its objects and the base's
   exclusions on the next apply. `toolshed intune plan` shows each
   object's groups and the groups it is kept from.
 

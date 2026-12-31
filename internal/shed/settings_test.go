@@ -43,7 +43,7 @@ func TestLayer(t *testing.T) {
 
 func TestCodexTOML(t *testing.T) {
 	doc := "model_provider = \"broker\"\n\n[model_providers.broker]\nname = \"Broker\"\nbase_url = \"https://gateway.example.com/v1\"\n"
-	if got, err := (SettingsRing{Codex: strings.TrimSuffix(doc, "\n")}).CodexTOML(); err != nil || got != doc {
+	if got, err := (SettingsRing{Codex: strings.TrimSuffix(doc, "\n")}).CodexOn(Mac); err != nil || got != doc {
 		t.Errorf("a document is kept as written, ending in a newline: %q %v", got, err)
 	}
 	m := map[string]any{
@@ -54,7 +54,7 @@ func TestCodexTOML(t *testing.T) {
 			"auth":     map[string]any{"command": "broker-token", "args": []any{"--audience", "codex"}},
 		}},
 	}
-	got, err := (SettingsRing{Codex: m}).CodexTOML()
+	got, err := (SettingsRing{Codex: m}).CodexOn(Mac)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,14 +67,14 @@ func TestCodexTOML(t *testing.T) {
 	if string(a) != string(b) {
 		t.Errorf("the TOML holds the map\n got %s\nwant %s", b, a)
 	}
-	again, _ := (SettingsRing{Codex: m}).CodexTOML()
+	again, _ := (SettingsRing{Codex: m}).CodexOn(Mac)
 	if again != got {
 		t.Error("the same map renders different TOML, so every apply would change it")
 	}
-	if _, err := (SettingsRing{Codex: "model = "}).CodexTOML(); err == nil {
+	if _, err := (SettingsRing{Codex: "model = "}).CodexOn(Mac); err == nil {
 		t.Error("a document that does not parse is refused")
 	}
-	if _, err := (SettingsRing{Codex: 3}).CodexTOML(); err == nil {
+	if _, err := (SettingsRing{Codex: 3}).CodexOn(Mac); err == nil {
 		t.Error("a codex config that is neither a document nor a map is refused")
 	}
 }

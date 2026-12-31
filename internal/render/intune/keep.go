@@ -61,7 +61,8 @@ func packsOf(in shed.Intune, objects []Object) []Object {
 
 // kept is what a ring's laptops need for Tender to keep their tools: the
 // packs' own script for Tender alone, with the helper and the settings
-// Claude Code starts with, and an end to what the packs left.
+// Claude Code starts with, and an end to what the packs left. settings are
+// the ring's on a Mac; its Windows policy carries that system's.
 func kept(s *shed.Shed, in shed.Intune, mode string, settings []byte, name func(what, os string) string) ([]Object, error) {
 	t, err := s.KeeperTool()
 	if err != nil {

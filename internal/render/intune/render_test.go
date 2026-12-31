@@ -183,7 +183,7 @@ func TestBackgroundServicesApproveAMacService(t *testing.T) {
 
 func TestPolicy(t *testing.T) {
 	s := parse(t, shedText)
-	settings := Settings(s, *s.Installers.Intune)
+	settings := Settings(s, *s.Installers.Intune, shed.Mac)
 	b, _ := json.Marshal(settings)
 	for _, w := range []string{
 		`"acme":{"autoUpdate":true,"source":{"source":"url","url":"https://plugins.example.com/marketplace.json"}}`,
