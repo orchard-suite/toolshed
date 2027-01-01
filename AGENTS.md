@@ -83,7 +83,8 @@ make check
 It runs gofmt, vet, every test (the store's against a throwaway Postgres
 started from the binaries on `PATH`, or the server
 `TOOLSHED_TEST_DATABASE_URL` names), vet of the reader for Windows, the
-example shed, the file-size gate, and `helm lint`.
+example shed, the file-size gate, and `helm lint`. First it runs `make scan`,
+which fails on a security flaw the change adds, where code-scan is installed.
 
 ## Delivery
 
