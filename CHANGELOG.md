@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.39](https://github.com/orchard-suite/toolshed/compare/v0.0.38...v0.0.39) (2027-01-02)
+
+### Features
+
+* **toolshed:** let a shed say what each tool does ([5130b5c](https://github.com/orchard-suite/toolshed/commit/5130b5c3c92692fb5ef73dca5dea063b96ffd2cf))
+
 ## [0.0.38](https://github.com/orchard-suite/toolshed/compare/v0.0.37...v0.0.38) (2026-12-31)
 
 ### Features
