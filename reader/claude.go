@@ -28,7 +28,7 @@ func readClaude(c Config, r *Report) {
 			}
 		}
 	}
-	kept := readKept(c.Kept, enabled)
+	kept := readKept(c.Kept, dir, enabled)
 	r.Plugins = append(r.Plugins, kept...)
 	var installed struct {
 		Plugins map[string][]struct {
@@ -99,7 +99,7 @@ func readClaude(c Config, r *Report) {
 
 // readKept reads the plugins Tender keeps, and writes into enabled which
 // of every plugin on the estate's list are on.
-func readKept(dir string, enabled map[string]bool) []Plugin {
+func readKept(dir, claude string, enabled map[string]bool) []Plugin {
 	if dir == "" {
 		return nil
 	}
@@ -111,7 +111,7 @@ func readKept(dir string, enabled map[string]bool) []Plugin {
 	if json.Unmarshal(s.List, &l) != nil {
 		return nil
 	}
-	for name, on := range s.Plugins(&l) {
+	for name, on := range s.Plugins(&l, keep.Copies(claude)) {
 		enabled[name] = on
 	}
 	var out []Plugin

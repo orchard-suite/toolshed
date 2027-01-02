@@ -121,7 +121,7 @@ func (s *shop) keep() Pass {
 // on is the plugins a harness starts with, "off" for one switched off.
 func (s *shop) on(name string) any {
 	s.t.Helper()
-	p, err := Policy(s.keeper.Dir, map[string]any{"policyHelper": 1, "model": "opus"}, s.keeper.Keys)
+	p, err := Policy(s.keeper.Dir, filepath.Join(s.keeper.Home, ".claude"), map[string]any{"policyHelper": 1, "model": "opus"}, s.keeper.Keys)
 	if err != nil {
 		s.t.Fatalf("policy: %v", err)
 	}
@@ -157,8 +157,27 @@ func TestAMachineFollowsWhatItsPersonHolds(t *testing.T) {
 	if p := s.keep(); len(p.Got) != 4 || p.Held != 4 {
 		t.Fatalf("got %+v", p)
 	}
-	if s.on("orders@toolshed") != true || s.on("orders@acme") != false {
-		t.Fatal("a held plugin is on from Tender's folder alone")
+	// A managed "off" stops every test of a plugin with that name, so the
+	// old copy is named only where there is one.
+	if s.on("orders@toolshed") != true || s.on("orders@acme") != nil {
+		t.Fatal("a held plugin is not on, or its old copy is off where there is none")
+	}
+	for _, c := range [][2]string{
+		{"settings.json", `{"enabledPlugins": {"orders@acme": true}}`},
+		{"settings.json", `not json`},
+		{"plugins/installed_plugins.json", `{"plugins": {"orders@acme": [{"scope": "project"}]}}`},
+	} {
+		file, text := c[0], c[1]
+		at := filepath.Join(s.keeper.Home, ".claude", file)
+		if err := errors.Join(os.MkdirAll(filepath.Join(s.keeper.Home, ".claude", "plugins"), 0o755), os.WriteFile(at, []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		if s.on("orders@toolshed") != true || s.on("orders@acme") != false {
+			t.Fatalf("two copies of a plugin load with %s: %s", file, text)
+		}
+		if err := os.Remove(at); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if s.read(".local", "bin", "stock") != "program two" || !strings.Contains(s.read(".local", "bin", "till"), "echo till") || s.read(".claude", "skills", "recap", "SKILL.md") != "recap one" {
 		t.Fatal("a held tool is not in place")
@@ -252,7 +271,7 @@ func TestAMachineTakesOnlyWhatTheEstateSigned(t *testing.T) {
 	if err := saved.save(s.keeper.Dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Policy(s.keeper.Dir, nil, s.keeper.Keys); err == nil {
+	if _, err := Policy(s.keeper.Dir, filepath.Join(s.keeper.Home, ".claude"), nil, s.keeper.Keys); err == nil {
 		t.Fatal("an edited list was believed")
 	}
 }
