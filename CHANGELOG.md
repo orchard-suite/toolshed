@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.40](https://github.com/orchard-suite/toolshed/compare/v0.0.39...v0.0.40) (2027-01-02)
+
+### Features
+
+* **toolshed:** name a tool's app by its address ([fbff3c2](https://github.com/orchard-suite/toolshed/commit/fbff3c28ccf473f1c49635b94085d1bb61f6db24))
+
 ## [0.0.39](https://github.com/orchard-suite/toolshed/compare/v0.0.38...v0.0.39) (2027-01-02)
 
 ### Features
