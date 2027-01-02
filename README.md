@@ -324,6 +324,14 @@ one of everything.
   says the same of shelf tools, with the level each is given at
   (`{tool: hunting, level: read, for: [everyone]}`). A tool that names
   nobody is for the people its packs already name.
+- **What people read.** A top-level `words` list says each tool the way a
+  person who is not technical reads it, in place of its id: its `title`,
+  one plain sentence on what it does for them (`about`), and the `app`
+  whose logo it wears
+  (`{tool: mail, title: Mail, about: Reads your mail and writes drafts., app: outlook}`).
+  One entry stands for everything of that name: a plugin, a program, and a
+  shelf tool. Write `about` for the person who has the tool: no product
+  terms, no verbs of an API, 120 characters at most.
 
 `toolshed shed check <file>` names every issue in a shed file, and in the
 files it names, at once: a loop, an entry under one that does not exist, a

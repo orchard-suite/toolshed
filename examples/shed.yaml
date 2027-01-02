@@ -77,6 +77,13 @@ shelf:
   - {tool: catalog, level: read, for: [everyone]}
   - {tool: hunting, level: read, ownKey: true}
 
+# What people read for a tool, in place of its id, on the page that says
+# what their agent can do: its name, one plain sentence, and the app whose
+# logo it wears.
+words:
+  - {tool: catalog, title: Catalog, about: Looks up which apps we run and who owns them., app: orrery}
+  - {tool: orders, title: Orders, about: Finds an order and says where it is.}
+
 # What each kind of machine holds. A pack names its targets: laptop for a
 # person's own machine, host for a headless agent host, sandbox for the
 # sandbox base image, whose tools go in when the image is built and never
