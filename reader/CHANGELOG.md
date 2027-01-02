@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.5](https://github.com/orchard-suite/toolshed/compare/reader/v0.0.4...reader/v0.0.5) (2027-01-02)
+
+### Bug Fixes
+
+* **reader:** turn off only old copies that exist ([72c85d9](https://github.com/orchard-suite/toolshed/commit/72c85d92eea61c3481c9692dea4bbbd341eea183))
+
 ## [0.0.4](https://github.com/orchard-suite/toolshed/compare/reader/v0.0.3...reader/v0.0.4) (2026-12-30)
 
 ### Features
