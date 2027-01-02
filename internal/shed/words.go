@@ -19,8 +19,9 @@ type Words struct {
 	Title string `yaml:"title,omitempty" json:"title,omitempty"`
 	// About is one plain sentence on what it does for them.
 	About string `yaml:"about,omitempty" json:"about,omitempty"`
-	// App is the app it works in, by the id a hub knows that app's logo by:
-	// outlook, or azure-devops.
+	// App is the app it works in, by the id a hub knows that app's logo by
+	// (outlook, or azure-devops), or by its web address where the hub knows
+	// no such app (till.example.com).
 	App string `yaml:"app,omitempty" json:"app,omitempty"`
 }
 
@@ -29,7 +30,7 @@ const (
 	aboutMost = 120
 )
 
-var appID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+var appID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+(-[a-z0-9]+)*)*$`)
 
 // checkWords names what is wrong with what people read for the tools.
 func (s *Shed) checkWords() Invalid {
@@ -70,7 +71,7 @@ func (s *Shed) checkWords() Invalid {
 		line(p+".title", w.Title, titleMost)
 		line(p+".about", w.About, aboutMost)
 		if w.App != "" && !appID.MatchString(w.App) {
-			out = append(out, Issue{Path: p + ".app", Message: "must be an app's id, such as azure-devops"})
+			out = append(out, Issue{Path: p + ".app", Message: "must be an app's id, such as azure-devops, or its web address with no https, such as till.example.com"})
 		}
 	}
 	return out
