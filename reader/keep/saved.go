@@ -42,7 +42,7 @@ type Placed struct {
 	// package holds behind it, under its own folder.
 	Path   string `json:"path,omitempty"`
 	Folder string `json:"folder,omitempty"`
-	// Marketplace is the plugin's old one, which is switched off.
+	// Marketplace is the plugin's old one; a copy from it is switched off.
 	Marketplace string `json:"marketplace,omitempty"`
 }
 
@@ -80,11 +80,16 @@ func (s Saved) save(dir string) error {
 }
 
 // Plugins says which of the list's Claude Code plugins are on: one this
-// machine holds and has in place is on from Market and off everywhere
-// else, and one its person does not hold is off everywhere. A held
-// plugin that is not in place yet is left out, so an older copy goes on
-// working until then.
-func (s Saved) Plugins(l *List) map[string]bool {
+// machine holds and has in place is on from Market, and its old copy is
+// off where there is one, and one its person does not hold is off
+// everywhere. A held plugin that is not in place yet is left out, so an
+// older copy goes on working until then.
+//
+// old says whether the machine has a plugin's old copy. With none, the
+// old name is left out: Claude Code takes a managed "off" from any
+// marketplace as a ban on the plugin's name, and then tests no plugin of
+// that name, not even one in its own repository.
+func (s Saved) Plugins(l *List, old func(plugin string) bool) map[string]bool {
 	on := map[string]bool{}
 	for _, t := range l.Tools {
 		if t.Kind != Plugin || t.Harness == Codex {
@@ -96,18 +101,49 @@ func (s Saved) Plugins(l *List) map[string]bool {
 			continue
 		}
 		on[t.Name+"@"+Market] = held
-		if t.Marketplace != "" {
-			on[t.Name+"@"+t.Marketplace] = false
+		if was := t.Name + "@" + t.Marketplace; t.Marketplace != "" && (!held || old(was)) {
+			on[was] = false
 		}
 	}
 	return on
 }
 
+// Copies answers whether a plugin, as name@marketplace, can load from
+// what the Claude Code folder claude (~/.claude) says: it is installed
+// there for any project, or the person's settings turn it on. A file that
+// cannot be read may name it, so the answer is then yes.
+func Copies(claude string) func(plugin string) bool {
+	var installed struct {
+		Plugins map[string]json.RawMessage `json:"plugins"`
+	}
+	var settings struct {
+		Enabled map[string]any `json:"enabledPlugins"`
+	}
+	known := readKnown(filepath.Join(claude, "plugins", "installed_plugins.json"), &installed) &&
+		readKnown(filepath.Join(claude, "settings.json"), &settings)
+	return func(plugin string) bool {
+		_, is := installed.Plugins[plugin]
+		on, set := settings.Enabled[plugin]
+		return !known || is || set && on != false
+	}
+}
+
+// readKnown reads a JSON file into v, and says whether what it holds is
+// known: a file that is not there holds nothing.
+func readKnown(path string, v any) bool {
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return true
+	}
+	return err == nil && json.Unmarshal(b, v) == nil
+}
+
 // Policy is the Claude Code settings a machine starts with: base, the
-// estate's own managed settings, with this machine's plugins on it. It
+// estate's own managed settings, with this machine's plugins on it.
+// claude is the person's Claude Code folder, read for old copies. It
 // fails when nothing is saved, or when the saved list is not signed by
 // the estate's key, and then the estate's own settings apply as they are.
-func Policy(dir string, base map[string]any, keys []*ecdsa.PublicKey) (map[string]any, error) {
+func Policy(dir, claude string, base map[string]any, keys []*ecdsa.PublicKey) (map[string]any, error) {
 	s, err := Load(dir)
 	if err != nil {
 		return nil, err
@@ -122,7 +158,12 @@ func Policy(dir string, base map[string]any, keys []*ecdsa.PublicKey) (map[strin
 	}
 	delete(out, "policyHelper")
 	plugins := object(out, "enabledPlugins")
-	for k, on := range s.Plugins(l) {
+	copies := Copies(claude)
+	old := func(plugin string) bool {
+		on, set := plugins[plugin]
+		return set && on != false || copies(plugin)
+	}
+	for k, on := range s.Plugins(l, old) {
 		plugins[k] = on
 	}
 	out["enabledPlugins"] = plugins
