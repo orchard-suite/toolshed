@@ -71,6 +71,8 @@ type Shed struct {
 	// Shelf says who each shelf tool is for, and at what level it is given,
 	// where the packs do not say.
 	Shelf []ShelfRule `yaml:"shelf,omitempty" json:"shelf,omitempty"`
+	// Words are what people read for the tools, in place of their ids.
+	Words []Words `yaml:"words,omitempty" json:"words,omitempty"`
 	// Grants are what was given and taken one at a time, which Toolshed's
 	// database keeps. The given ones are among Packs too (With).
 	Grants Grants `yaml:"-" json:"grants"`
@@ -305,6 +307,7 @@ func parse(b []byte, read func(string) ([]byte, error)) (*Shed, error) {
 	}
 	issues := s.check()
 	issues = append(issues, s.checkFor()...)
+	issues = append(issues, s.checkWords()...)
 	issues = append(issues, s.checkInstallers()...)
 	if len(issues) > 0 {
 		return nil, issues
