@@ -1,0 +1,33 @@
+# A change that waits for a second yes.
+rules:
+  - id: a-waiting-change-is-made-without-its-yes
+    languages: [go]
+    severity: ERROR
+    message: >-
+      This ends an ask as done, and never reads from the approvals that somebody
+      said yes. Ask Asker.Approved first, and stop when it says no or cannot say:
+      no caller's word stands for the yes.
+    patterns:
+      - pattern-either:
+          - pattern: endAsk($CTX, $DB, $ID, Done, ...)
+          - pattern: $STORE.AskEnded($CTX, $ID, Done, ...)
+          - pattern: $A.State = Done
+          - pattern: $A.State, $B = Done, $BY
+      - pattern-not-inside: |
+          func ($M $T) $F(...) $RET {
+            ...
+            $OK := $X.Approved(...)
+            ...
+          }
+      - pattern-not-inside: |
+          func ($M $T) $F(...) $RET {
+            ...
+            $WHO, $OK, $ERR := $X.Approved(...)
+            ...
+          }
+    paths: { include: ["internal/**"] }
+    metadata:
+      category: security
+      cwe: ["CWE-862: Missing Authorization"]
+      finding: second-yes-taken-on-trust
+      blind: An answer of no that the function reads and does not act on.
